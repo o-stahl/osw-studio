@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { useArchiveMessage } from '@/lib/i18n/use-archive-message';
 import { VirtualFile, Project, FILE_SIZE_LIMITS, getFileTypeFromPath } from '@/lib/vfs/types';
-import { vfs } from '@/lib/vfs';
+import { vfs, isTransientPath as isVfsTransientPath } from '@/lib/vfs';
 import { collectEntryFiles } from '@/lib/vfs/archive/read-folder';
 import { uploadFileToProject, type UploadFileOptions, type UploadOutcome } from '@/lib/vfs/upload-file';
 import { logger, cn } from '@/lib/utils';
@@ -98,20 +98,25 @@ export function FileExplorer({ projectId, onFileSelect, onClose, entryPoint, onS
     setImportOpen(true);
   }, []);
 
-  // Check if a path is a transient/read-only path (skills or server context)
-  const isTransientPath = (path: string): boolean => {
-    return path.startsWith('/.skills/') || path.startsWith('/.server/') ||
-           path === '/.skills' || path === '/.server';
+  // Check if a path is a transient/read-only path (skills or server context). A folder in /.skills/
+  // is a skill kept in the project, whose files are ordinary project files.
+  const isTransientPath = (path: string, type?: string): boolean => {
+    if (path === '/.skills' || path === '/.server' || path.startsWith('/.server/')) return true;
+    if (!path.startsWith('/.skills/')) return false;
+    return isPinnedSkillPath(path) || (type !== 'directory' && isVfsTransientPath(path));
   };
+
+  // A built-in skill the project pins in /.skills.json, shown from the library and never stored
+  const isPinnedSkillPath = (path: string): boolean => vfs.isPinnedSkillPath(projectId, path);
 
   // Check if a path is a server context path
   const isServerContextPath = (path: string): boolean => {
     return path.startsWith('/.server/') || path === '/.server';
   };
 
-  // Check if a path is a skills path
+  // The skills folder and each skill folder in it, which carry the skills icon
   const isSkillsPath = (path: string): boolean => {
-    return path.startsWith('/.skills/') || path === '/.skills';
+    return path === '/.skills' || /^\/\.skills\/[^/]+$/.test(path);
   };
 
   // Check if a path is a generated file (bundle.js, bundle.css)
@@ -142,9 +147,9 @@ export function FileExplorer({ projectId, onFileSelect, onClose, entryPoint, onS
 
         // Filter transient files: include all non-skill files, but only enabled skills
         const filteredTransient = transientOnly.filter(file => {
-          // If it's in /.skills/, only include if it's enabled
+          // If it's in /.skills/, only include if it's enabled, or a skill the project pins
           if (file.path.startsWith('/.skills/')) {
-            return enabledSkillPaths.has(file.path);
+            return enabledSkillPaths.has(file.path) || Boolean(file.metadata?.pinnedSkill);
           }
           // Include all other transient files
           return true;
@@ -681,7 +686,7 @@ export function FileExplorer({ projectId, onFileSelect, onClose, entryPoint, onS
     const isExpanded = expandedDirs.has(item.path);
     const isRenaming = renamingPath === item.path;
     const isDropTarget = dropTarget === item.path;
-    const isTransient = isTransientPath(item.path);
+    const isTransient = isTransientPath(item.path, item.type);
     const isGenerated = isGeneratedPath(item.path);
     const isServerContext = isServerContextPath(item.path);
     const isSkills = isSkillsPath(item.path);
@@ -777,7 +782,7 @@ export function FileExplorer({ projectId, onFileSelect, onClose, entryPoint, onS
               <span className={cn("text-sm flex-1", (isTransient || isGenerated || isHiddenDotFile) && "italic text-muted-foreground")}>
                 {item.name}
                 {isTransient && (
-                  <Tip label={isServerContext ? t('tips.serverContext') : t('tips.skills')}>
+                  <Tip label={isServerContext ? t('tips.serverContext') : isPinnedSkillPath(item.path) ? t('tips.pinnedSkill') : t('tips.skills')}>
                     <span className="text-xs text-muted-foreground ml-1">{t('readOnly')}</span>
                   </Tip>
                 )}

@@ -46,6 +46,10 @@ export interface ServerOrchestratorContext {
   matchLines?: LineMatcher;
   /** Renders a page in the connected browser for `inspect` and `screenshot`. */
   renderInBrowser?: (job: RenderJob) => Promise<RenderResult>;
+  /** Runs a skill app's engine call in the connected browser, for app commands and the app write guard. */
+  runEngineInBrowser?: import('@/lib/skill-apps/engines').RunEngineInBrowser;
+  /** Shows something in the preview pane of an open browser tab. False when none is listening. */
+  onPreviewRequested?: (show: import('@/lib/skill-apps/preview-target').PreviewRequest) => boolean | Promise<boolean>;
   /** The agent model reads images (the client knows its model list), so `screenshot` can show it one. */
   imageInputAvailable?: boolean;
 }

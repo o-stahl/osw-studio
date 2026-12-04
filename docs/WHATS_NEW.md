@@ -6,6 +6,29 @@ Welcome to OSW Studio! This page highlights the latest features and updates.
 
 ---
 
+## v1.114.0 - Skill Apps and a 3D Modeller (2026-12-04)
+
+Skill apps are a new class of tools that the agent can add to a project and use through bash commands, for creative or productive work that is hard to do by writing files alone. They're made primarily with agent accessibility in mind, but include a simple interface as well, where you can see and edit the same documents. The first is a 3D modeller: the agent can build models and arrange scenes, check them with pictures and the modeller's own checks, and export them as `.glb` or `.stl`. Its main use is controlled image generation: the agent saves a picture of a scene and gives it to your image model with `generate-image --image`, so the finished image follows the scene's layout and viewpoint. It opens the scene in the Live Preview, where you can move, rotate, scale, add, duplicate and delete objects yourself once it's done.
+
+### Skill apps
+- **In the project**: a skill app is a folder in `/.skills/`; the built-in ones are read-only, and the agent's `skill eject` copies one into the project to change it
+- **Your own**: `skill new` starts an app with its own command and screen, and `skill export` and `skill import` carry one to another project
+- **Server Mode and MCP**: an app's commands run in an OSW Studio tab open on your account, so keep one open during server runs and MCP sessions
+
+### Modeller
+- **Scenes as files**: a scene is a readable `*.scene.json` file in the project, built from boxes, cylinders and spheres, so you and the agent edit the same file
+- **Checks**: `modeller check` tells the agent which object floats, sinks, overlaps or stands off an edge, and by how much
+- **Editing in the preview**: with Edit on, drag the handles or use the fields; changes save as you make them, with their own Undo and Redo
+- **Scene to image**: `modeller render --out /renders/room.png` saves a picture from a chosen view (`--view front`, `top`, …), ready for `generate-image --image`
+- **Pointing**: select an object and say "make this one green"
+- **Downloads**: the scene as `.glb`, one object as `.stl` in millimetres for a slicer, or a `.png` from a view and size you pick
+- **Not yet**: the parts of an object can't be selected or edited on their own in the screen
+
+### Fixes
+- **Checkpoint names**: the checkpoint after a run is named from your message, not from the details of an element you had selected
+
+---
+
 ## v1.113.0 - Page Images and Keenable Search (2026-11-27)
 
 The agent can now save a page of your project, or one element on it, as an image file and give that file to your image model to rework, so a layout or a 3D scene it built becomes a finished picture with the same composition. Keenable joins the web search providers and works without a key, and republishing a HuggingFace Space now removes the pages your project no longer has.

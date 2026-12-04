@@ -224,6 +224,18 @@ export interface SearchTargets {
 }
 
 /**
+ * Whether `entry` is a file of a pinned skill (shown from the library at `/.skills/<name>/`) and
+ * `root` is not inside that skill's folder. A search of the project skips the library's code, so
+ * `rg` from `/` is not flooded by it; a search started in the folder sees it.
+ */
+export function pinnedOutside(entry: { path: string; metadata?: { pinnedSkill?: string } }, root: string): boolean {
+  const skill = entry.metadata?.pinnedSkill;
+  if (!skill) return false;
+  const folder = `/.skills/${skill}`;
+  return root !== folder && !root.startsWith(`${folder}/`) && root !== entry.path;
+}
+
+/**
  * The files under each of `paths`, any of which may name a folder, a file, or a glob of either.
  *
  * Folders are skipped, and so is anything whose content is not a string: a binary file is stored as
@@ -246,6 +258,7 @@ export async function searchTargets(env: ShellEnv, paths: readonly string[]): Pr
     let exists = path === '/';
     for (const entry of entries) {
       if (entry.path !== path && !entry.path.startsWith(prefix)) continue;
+      if (pinnedOutside(entry as { path: string; metadata?: { pinnedSkill?: string } }, path)) continue;
       exists = true;
       if (entry.type === 'directory' || typeof entry.content !== 'string') continue;
       const named = entry.path === path;

@@ -77,6 +77,8 @@ export const SHELL_COMMANDS: ShellCommandSpec[] = [
   { name: 'status', writes: 'never', handledBy: 'shell', summary: 'Report task progress and completion' },
   // Writes /.PROMPT.md when changing the runtime, which is why it counts as a write.
   { name: 'runtime', writes: 'always', handledBy: 'shell', summary: 'Show or change the project runtime' },
+  // `skill list` reads; add, remove, new, eject, import and export write (skillCommandWrites).
+  { name: 'skill', writes: 'conditional', handledBy: 'shell', summary: 'The skills this project uses: list, add, remove, new, eject, export, import' },
 
   // ── Conversation ────────────────────────────────────────────────────────
   { name: 'ask', writes: 'never', handledBy: 'shell', summary: 'Ask the user a question and wait' },
@@ -86,7 +88,7 @@ export const SHELL_COMMANDS: ShellCommandSpec[] = [
 
   // ── Intercepted before the shell ────────────────────────────────────────
   { name: 'cd', writes: 'never', handledBy: 'tool', summary: 'Accepted and ignored; the VFS has no working directory' },
-  { name: 'preview', writes: 'never', handledBy: 'tool', summary: 'Open a page in the preview pane' },
+  { name: 'preview', writes: 'never', handledBy: 'tool', summary: "Show a page, a picture or an app's document in the preview pane" },
   // Script writes are detected from the source by scriptMayWriteFiles(), not from argv.
   { name: 'python', aliases: ['python3'], writes: 'conditional', handledBy: 'tool', script: true, summary: 'Run a Python script' },
   { name: 'lua', writes: 'conditional', handledBy: 'tool', script: true, summary: 'Run a Lua script' },
@@ -126,6 +128,24 @@ export function isSedInPlaceFlag(arg: string): boolean {
 /** Whether a `screenshot` argument saves the image to a file: `--out <path>` or `--out=<path>`. */
 export function isScreenshotOutFlag(arg: string): boolean {
   return arg === '--out' || arg.startsWith('--out=');
+}
+
+/** The `skill` subcommands that write: everything but `list` and help. */
+const SKILL_WRITES = new Set(['add', 'remove', 'new', 'eject', 'import', 'export']);
+
+/** Whether a `skill` command line changes the project: `skill add modeller`, not `skill list`. */
+export function skillCommandWrites(cmd: string[]): boolean {
+  if (cmd[0] !== 'skill' || cmd.includes('--help') || cmd.includes('-h')) return false;
+  return SKILL_WRITES.has(cmd.slice(1).find((a) => !a.startsWith('-')) ?? '');
+}
+
+/**
+ * Whether a command line is a skill app's verb saving a file: a command that is not built in, given
+ * `--out`. An app's verbs are listed per project, in its app.json, which these checks cannot wait
+ * for; `--out` is the one way any app's verb writes (skill apps design, section 6.4).
+ */
+export function isAppOutCommand(cmd: readonly string[]): boolean {
+  return cmd.length > 1 && !!cmd[0] && !isKnownShellCommand(cmd[0]) && cmd.slice(1).some(isScreenshotOutFlag);
 }
 
 /** A `sed` command line as the shell's `sed` reads it. */

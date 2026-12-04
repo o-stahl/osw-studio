@@ -1121,7 +1121,8 @@
       "skills": "A skill the AI can read; change it in the Skills panel",
       "generated": "Built from the source files when the preview runs; edit the sources instead",
       "entry": "The page the preview opens first",
-      "aiPrompt": "Instructions the AI follows on every run in this project"
+      "aiPrompt": "Instructions the AI follows on every run in this project",
+      "pinnedSkill": "A built-in skill this project uses, listed in /.skills.json. To change it, ask the AI to eject it into the project"
     }
   },
   "deployDialog": {
@@ -1506,6 +1507,23 @@
     "reload": "Reload preview",
     "compileFailed": "Failed to compile project",
     "openExternalLink": "Open external link?",
+    "backToSite": "Site",
+    "screenLoading": "Opening {app}…",
+    "screenFailed": "This screen could not be shown",
+    "screenGone": "The app this document belongs to is no longer in the project.",
+    "pictureMissing": "There is no file at {path}",
+    "screenError": "The screen reported an error: {error}",
+    "documents": "Documents",
+    "pages": "Pages",
+    "frameTitle": "{app}: {path}",
+    "dismissScreenError": "Dismiss",
+    "selected": "Selected: {ids}",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "notSaved": "Not saved",
+    "historyCleared": "Undo cleared: the file was changed elsewhere",
+    "undo": "Undo",
+    "redo": "Redo",
     "tips": {
       "back": "Back",
       "forward": "Forward",
@@ -1514,7 +1532,14 @@
       "page": "Go to a page",
       "phone": "Phone width (375 px)",
       "tablet": "Tablet width (768 px)",
-      "desktop": "Desktop width (up to 1440 px)"
+      "desktop": "Desktop width (up to 1440 px)",
+      "backToSite": "Back to the site's preview",
+      "document": "Show another document",
+      "selected": "Goes with your next message, so \"this one\" names it",
+      "undo": "Undo: {edit}",
+      "redo": "Redo: {edit}",
+      "nothingToUndo": "Nothing to undo",
+      "nothingToRedo": "Nothing to redo"
     }
   },
   "canvas": {
@@ -1608,7 +1633,8 @@
       "save": "Save the file ({shortcut})",
       "tabModified": "{path} · unsaved changes",
       "closeFile": "Close {name}"
-    }
+    },
+    "pinnedSkill": "Read-only: a built-in skill, listed in /.skills.json"
   },
   "quickEdit": {
     "you": "You",
@@ -4285,6 +4311,7 @@
     "afterFailure": "After failure: {prompt}",
     "afterConnector": "After changes from {client}",
     "afterConnectorUnnamed": "After changes from a connector",
+    "beforeScreenEdits": "Before your edits in {app}",
     "pinned": "pinned",
     "kindManual": "save",
     "kindAuto": "auto",

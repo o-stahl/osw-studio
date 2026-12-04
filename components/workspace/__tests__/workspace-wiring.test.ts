@@ -223,3 +223,42 @@ describe('the preview a workspace action reads', () => {
     expect(SOURCE).toMatch(/shownPreview\(mobileViewportRef\.current, desktopPreviewRef\.current, mobilePreviewRef\.current\)/);
   });
 });
+
+describe('what an app screen hands the next message', () => {
+  it('is spent only once the message was sent', () => {
+    // A message that did not start stays in the composer; the edits and selection go with it later.
+    const body = callbackBody('handleGenerate');
+    const guard = body.indexOf('if (!started) return;');
+    expect(guard, 'handleGenerate no longer stops on a message that did not start').toBeGreaterThan(-1);
+    const selection = body.indexOf('markSelectionSent(project.id, appSelected)');
+    const edits = body.indexOf('markPersonEditsSent(project.id, personEdits)');
+    expect(selection, 'handleGenerate no longer marks the selection sent').toBeGreaterThan(guard);
+    expect(edits, "handleGenerate no longer marks the person's edits sent").toBeGreaterThan(guard);
+    expect(body.lastIndexOf('markSelectionSent(', guard)).toBe(-1);
+    expect(body.lastIndexOf('markPersonEditsSent(', guard)).toBe(-1);
+  });
+});
+
+describe('leaving a project', () => {
+  it("lets go of its pinned skills and its apps' engines, unless a run there still works", () => {
+    const at = SOURCE.indexOf('const release = () => {');
+    expect(at, 'the pinned-skills effect no longer has a release').toBeGreaterThan(-1);
+    const release = blockAt(SOURCE, at);
+    const lines = release.split('\n').map(l => l.trim()).filter(Boolean);
+    // The first thing it does is return for a project that is still generating.
+    expect(lines[1]).toBe('if (useWorkspaceStore.getState().isProjectGenerating(projectId)) return;');
+    expect(release).toMatch(/forgetPinnedMounts\(vfs, projectId\)/);
+    expect(release).toMatch(/stopEngines\(projectId\)/);
+  });
+});
+
+describe('the showPreview event', () => {
+  it("puts the preview on screen only for this project, not for another project's", () => {
+    const at = SOURCE.indexOf("window.addEventListener('showPreview', handler);");
+    expect(at, 'the workspace no longer listens for showPreview').toBeGreaterThan(-1);
+    const handler = blockAt(SOURCE, SOURCE.lastIndexOf('const handler = (e: Event) => {', at) + 'const handler = (e: Event) =>'.length);
+    const ignore = handler.indexOf('if (asked && asked !== project.id) return;');
+    expect(ignore, 'the showPreview handler no longer ignores another project').toBeGreaterThan(-1);
+    expect(handler.indexOf("revealPanel('preview')")).toBeGreaterThan(ignore);
+  });
+});

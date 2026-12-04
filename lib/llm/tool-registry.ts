@@ -6,12 +6,14 @@
 import { ToolDefinition, ToolCall } from './types';
 import type { ImageRequestOptions } from '@/lib/llm/image-gen';
 import { getActiveVFS } from '@/lib/vfs';
+import { binaryFileNote } from '@/lib/scripting/binary-file-note';
 import { vfsShell } from '@/lib/vfs/cli-shell';
-import { alwaysWriteCommands, isScreenshotOutFlag, isScriptCommand, isSedInPlaceFlag } from '@/lib/vfs/shell-commands';
+import { alwaysWriteCommands, isAppOutCommand, isScreenshotOutFlag, isScriptCommand, isSedInPlaceFlag, skillCommandWrites } from '@/lib/vfs/shell-commands';
 import { logger } from '../utils';
 import { checkWriteScope, commandLineWrites } from './write-scope';
 import { parseBashCommand, splitHeredoc, splitNewlineCommands, unescapeHtmlEntities } from './bash-command';
 import { beginWriteGuard, type WriteGuard } from '@/lib/direct-edit/write-guard';
+import { beginAppWriteGuard, type AppRun, type AppWriteGuard } from '@/lib/skill-apps/write-guard';
 import {
   isJSONTruncationError,
   attemptJSONRepair,
@@ -113,12 +115,21 @@ export interface ToolExecutionContext {
   matchLines?: import('@/lib/vfs/shell/types').LineMatcher;
   /** Rendering in an open tab, where there is no browser (server runs, MCP). See `ShellContext`. */
   renderInBrowser?: (job: import('@/lib/canvas/render-types').RenderJob) => Promise<import('@/lib/canvas/render-types').RenderResult>;
+  /** Skill app engine calls in an open tab, where there is no browser (server runs, MCP). See `ShellContext`. */
+  runEngineInBrowser?: import('@/lib/skill-apps/engines').RunEngineInBrowser;
+  /**
+   * Shows something in the preview pane of an open browser tab, where this process has none (server
+   * runs, MCP). False when no tab is there to show it.
+   */
+  onPreviewRequested?: (show: import('@/lib/skill-apps/preview-target').PreviewRequest) => boolean | Promise<boolean>;
   /** Takes the images a command made for the model (`screenshot`). See `ShellContext`. */
   onImages?: (images: import('@/lib/canvas/render-types').ScreenshotImage[]) => void;
   /** Whether the model running the command reads images. */
   imageInput?: boolean;
   /** Placeholders this conversation asked the agent to build (`data-osw-block` values), for the write guard. */
   expectedPlaceholders?: ReadonlySet<string>;
+  /** The run's dealings with app documents, for the app write guard and the reminder at the end. */
+  appRun?: AppRun;
   /** Server-side generation: instead of prompting (no UI), a gated command emits
    *  `approval_required` and pauses the run (awaiting_user). The user approves/denies
    *  when they return, which restarts the task. Browser runs leave this unset and use
@@ -342,27 +353,45 @@ One command at a time as a single string.`,
   }
 
   /**
-   * Execute a tool call. A command that writes is followed by the write guard
-   * (`lib/direct-edit/write-guard.ts`): what it did to the user's hand edits goes under its reply.
+   * Execute a tool call. A command that writes is followed by two guards. The app write guard
+   * (`lib/skill-apps/write-guard.ts`) refuses a write that would stop an app document loading, which
+   * goes first in the reply, and puts what the apps' checks say under it. The markup guard
+   * (`lib/direct-edit/write-guard.ts`) adds what the command did to the user's hand edits.
    */
   async execute(
     toolCall: ToolCall,
     projectId: string,
     context: ToolExecutionContext
   ): Promise<string> {
-    const guard = await this.guardFor(toolCall, projectId, context);
+    const writes = this.mayWrite(toolCall, context);
+    const appGuard = writes ? await this.appGuardFor(projectId, context) : null;
+    const guard = writes ? await this.guardFor(projectId, context) : null;
     const result = await this.run(toolCall, projectId, context);
+    const apps = appGuard ? await appGuard.finish() : { lead: '', tail: '' };
     const note = guard ? await guard.finish() : '';
-    return note ? `${result}\n\n${note}` : result;
+    return [apps.lead, result, apps.tail, note].filter(Boolean).join('\n\n');
   }
 
-  /** The write guard for a call that may change files, or null: a read, or a project with nothing to guard. */
-  private async guardFor(toolCall: ToolCall, projectId: string, context: ToolExecutionContext): Promise<WriteGuard | null> {
-    if (toolCall.function?.name !== 'bash' || context.isReadOnly) return null;
-    if (!commandLineWrites(commandText(toolCall.function.arguments))) return null;
+  private mayWrite(toolCall: ToolCall, context: ToolExecutionContext): boolean {
+    if (toolCall.function?.name !== 'bash' || context.isReadOnly) return false;
+    return commandLineWrites(commandText(toolCall.function.arguments));
+  }
+
+  /** The markup write guard, or null when the project has nothing it watches. */
+  private async guardFor(projectId: string, context: ToolExecutionContext): Promise<WriteGuard | null> {
     try {
       return await beginWriteGuard(getActiveVFS(), projectId, { expectedPlaceholders: context.expectedPlaceholders });
     } catch {
+      return null;
+    }
+  }
+
+  /** The app write guard, or null when the project has no apps. */
+  private async appGuardFor(projectId: string, context: ToolExecutionContext): Promise<AppWriteGuard | null> {
+    try {
+      return await beginAppWriteGuard(getActiveVFS(), projectId, { run: context.appRun, inBrowser: context.runEngineInBrowser });
+    } catch (error) {
+      logger.warn('[ToolRegistry] Could not start the app write guard', error);
       return null;
     }
   }
@@ -679,7 +708,9 @@ async function executeShellSegment(
               const base = text || 'Script completed with no output';
               resolve(base + writeAdvisory);
             } else {
-              resolve(`Error (exit ${msg.exitCode}):\n${text}`);
+              const failed = `Error (exit ${msg.exitCode}):\n${text}`;
+              // A script that could not open a binary file of the project is told why.
+              void binaryFileNote(getActiveVFS(), projectId, text).then((note) => resolve(failed + note), () => resolve(failed));
             }
             break;
         }
@@ -694,17 +725,18 @@ async function executeShellSegment(
     });
   }
 
-  // Preview navigation command
+  // What the preview pane shows: a page of the site, an app's document in its screen, or a picture.
   if (command === 'preview') {
-    const targetPath = cmdArray[1] || '/';
-    const normalizedPath = targetPath.startsWith('/') ? targetPath : '/' + targetPath;
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('showPreview'));
-      window.dispatchEvent(new CustomEvent('previewNavigate', { detail: { path: normalizedPath } }));
+    const { previewTarget, previewReply, showInPreview } = await import('@/lib/skill-apps/preview-target');
+    const reply = previewReply(await previewTarget(getActiveVFS(), projectId, cmdArray[1] || '/'));
+    if (!reply.ok) return reply.text;
+    if (typeof window === 'undefined') {
+      // A server run or an MCP client has no pane of its own; the person's tab shows what it is told to.
+      if (await context.onPreviewRequested?.(reply.request)) return reply.text;
+      return 'Error: preview: the preview pane is in an OSW Studio tab, and none has this project open. Open the project in OSW Studio to see it.';
     }
-
-    return `Preview navigated to ${normalizedPath}`;
+    showInPreview(projectId, reply.request);
+    return reply.text;
   }
 
   // Server-side execution (sqlite3)
@@ -761,6 +793,7 @@ async function executeShellSegment(
     matchElements: context.matchElements,
     matchLines: context.matchLines,
     renderInBrowser: context.renderInBrowser,
+    runEngineInBrowser: context.runEngineInBrowser,
     onImages: context.onImages,
     imageInput: context.imageInput,
   });
@@ -855,6 +888,16 @@ function isWriteOperation(cmd: string[]): boolean {
 
   // curl -o/--output writes to a file; plain curl is read-only
   if (cmd[0] === 'curl' && (cmd.includes('-o') || cmd.includes('--output'))) {
+    return true;
+  }
+
+  // A skill app's verb with --out saves a file: `modeller export --out /m.glb`
+  if (isAppOutCommand(cmd)) {
+    return true;
+  }
+
+  // `skill add`, `new`, `eject`… change the project; `skill list` only reads
+  if (skillCommandWrites(cmd)) {
     return true;
   }
 

@@ -31,7 +31,27 @@ export async function lsCommand(env: ShellEnv): Promise<ShellResult> {
 
   // A directory's entries: its children, or with -R everything under it.
   const listUnder = async (dir: string) => {
-    if (!recursive) return vfs.listDirectory(projectId, dir, { includeTransient: true });
+    if (!recursive) {
+      // The VFS stands in an entry for each folder of in-memory files (a pinned skill's `lib`);
+      // folders are listed below, from the paths, the same way whatever holds them.
+      const entries: Array<{ path: string; size?: number; updatedAt?: Date }> = (await vfs.listDirectory(projectId, dir, { includeTransient: true }))
+        .filter((e) => !e.id?.startsWith('transient-dir-'));
+      // The listing has the folder's files only. Its subfolders are listed too, as `ls` lists them,
+      // with a trailing slash. The root keeps its listing of every file.
+      if (dir === '/') return entries;
+      const prefix = dir.endsWith('/') ? dir : dir + '/';
+      const shown = new Set(entries.map((e) => e.path));
+      const folders = new Set<string>();
+      for (const e of await vfs.getAllFilesAndDirectories(projectId, { includeTransient: true })) {
+        if (!e.path.startsWith(prefix)) continue;
+        const rest = e.path.slice(prefix.length);
+        const slash = rest.indexOf('/');
+        if (slash > 0) folders.add(prefix + rest.slice(0, slash));
+        else if (rest && 'type' in e && e.type === 'directory') folders.add(prefix + rest);
+      }
+      for (const f of folders) if (!shown.has(f)) entries.push({ path: `${f}/`, size: 0 });
+      return entries;
+    }
     const entries = await vfs.getAllFilesAndDirectories(projectId, { includeTransient: true });
     const prefix = dir === '/' ? '/' : (dir.endsWith('/') ? dir : dir + '/');
     return entries.filter((e: { path: string }) => e.path === dir || e.path.startsWith(prefix));

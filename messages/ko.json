@@ -1118,7 +1118,8 @@
       "skills": "AI가 읽을 수 있는 스킬이에요. 스킬 패널에서 바꿔요",
       "generated": "미리보기를 실행할 때 소스 파일로 만들어져요. 소스 파일을 고쳐 주세요",
       "entry": "미리보기가 처음 여는 페이지예요",
-      "aiPrompt": "이 프로젝트에서 AI가 작업할 때마다 따르는 지침이에요"
+      "aiPrompt": "이 프로젝트에서 AI가 작업할 때마다 따르는 지침이에요",
+      "pinnedSkill": "이 프로젝트가 쓰는 내장 스킬이에요. /.skills.json에 적혀 있어요. 고치려면 AI에게 프로젝트로 복사해 달라고 하세요"
     }
   },
   "deployDialog": {
@@ -1503,6 +1504,23 @@
     "reload": "미리보기 다시 불러오기",
     "compileFailed": "프로젝트를 컴파일할 수 없었어요",
     "openExternalLink": "외부 링크를 열까요?",
+    "backToSite": "사이트",
+    "screenLoading": "{app} 여는 중…",
+    "screenFailed": "이 화면을 보여줄 수 없었어요",
+    "screenGone": "이 문서를 다루는 앱이 더 이상 프로젝트에 없어요.",
+    "pictureMissing": "{path}에 파일이 없어요",
+    "screenError": "화면에서 오류가 났어요: {error}",
+    "documents": "문서",
+    "pages": "페이지",
+    "frameTitle": "{app}: {path}",
+    "dismissScreenError": "닫기",
+    "selected": "선택: {ids}",
+    "saving": "저장 중…",
+    "saved": "저장됨",
+    "notSaved": "저장 안 됨",
+    "historyCleared": "실행 취소 기록이 지워졌어요: 다른 곳에서 파일이 바뀌었어요",
+    "undo": "실행 취소",
+    "redo": "다시 실행",
     "tips": {
       "back": "뒤로",
       "forward": "앞으로",
@@ -1511,7 +1529,14 @@
       "page": "페이지로 이동",
       "phone": "휴대폰 너비 (375px)",
       "tablet": "태블릿 너비 (768px)",
-      "desktop": "데스크톱 너비 (최대 1440px)"
+      "desktop": "데스크톱 너비 (최대 1440px)",
+      "backToSite": "사이트 미리보기로 돌아가기",
+      "document": "다른 문서 보기",
+      "selected": "다음 메시지에 함께 보내져서 \"이것\"이 무엇인지 알려줘요",
+      "undo": "실행 취소: {edit}",
+      "redo": "다시 실행: {edit}",
+      "nothingToUndo": "실행 취소할 것이 없어요",
+      "nothingToRedo": "다시 실행할 것이 없어요"
     }
   },
   "canvas": {
@@ -1605,7 +1630,8 @@
       "save": "파일 저장 ({shortcut})",
       "tabModified": "{path} · 저장하지 않은 변경 사항",
       "closeFile": "{name} 닫기"
-    }
+    },
+    "pinnedSkill": "읽기 전용: /.skills.json에 적힌 내장 스킬이에요"
   },
   "quickEdit": {
     "you": "나",
@@ -4282,6 +4308,7 @@
     "afterFailure": "실패 후: {prompt}",
     "afterConnector": "{client} 변경 후",
     "afterConnectorUnnamed": "MCP 커넥터 변경 후",
+    "beforeScreenEdits": "{app}에서 편집하기 전",
     "pinned": "고정됨",
     "kindManual": "저장",
     "kindAuto": "자동",

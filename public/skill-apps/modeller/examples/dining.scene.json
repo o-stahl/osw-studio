@@ -1,0 +1,21 @@
+{
+  "format": "scene/1",
+  "materials": {
+    "oak":   { "color": "#9a6b3f", "roughness": 0.6 },
+    "linen": { "color": "#e8e2d6" },
+    "glaze": { "color": "#f4f1ea", "roughness": 0.2 }
+  },
+  "objects": [
+    { "id": "rug", "shape": "box", "size": [2.4, 0.01, 1.7], "at": [0, 0, 0], "material": "linen" },
+    { "id": "table", "on": "rug", "material": "oak", "parts": [
+      { "id": "top",   "shape": "box", "size": [1.6, 0.04, 0.9],   "at": [0, 0.71, 0] },
+      { "id": "leg-1", "shape": "box", "size": [0.06, 0.71, 0.06], "at": [-0.74, 0, -0.39] },
+      { "id": "leg-2", "shape": "box", "size": [0.06, 0.71, 0.06], "at": [0.74, 0, -0.39] },
+      { "id": "leg-3", "shape": "box", "size": [0.06, 0.71, 0.06], "at": [-0.74, 0, 0.39] },
+      { "id": "leg-4", "shape": "box", "size": [0.06, 0.71, 0.06], "at": [0.74, 0, 0.39] }
+    ] },
+    { "id": "plate", "shape": "cylinder", "radius": 0.13, "height": 0.02, "on": "table", "at": [0.3, 0.1], "material": "glaze" },
+    { "id": "mug", "shape": "cylinder", "radius": 0.04, "height": 0.1, "on": "table", "at": [0.55, 0.25], "material": "glaze" },
+    { "id": "fruit", "shape": "sphere", "radius": 0.04, "on": "plate", "material": "oak" }
+  ]
+}

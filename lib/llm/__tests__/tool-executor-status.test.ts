@@ -137,3 +137,43 @@ describe('OswsToolExecutor and a command\'s images', () => {
     expect(vi.mocked(toolRegistry.execute).mock.calls.at(-1)![2]).toMatchObject({ imageInput: true });
   });
 });
+
+describe('OswsToolExecutor on a server run', () => {
+  it("hands the registry the run's way to run a skill app's engine in an open tab", async () => {
+    const { toolRegistry } = await import('../tool-registry');
+    vi.mocked(toolRegistry.execute).mockResolvedValueOnce('ok');
+    const runEngineInBrowser = vi.fn();
+    const executor = new OswsToolExecutor({
+      projectId: 'p1',
+      progress: { onEvent: vi.fn() },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      getAgent: () => ({ type: 'orchestrator', hasTool: () => true, tools: ['bash'] } as any),
+      chatMode: false,
+      abortSignal: new AbortController().signal,
+      runEngineInBrowser,
+    });
+    await executor.execute(statusCall('modeller check'), { agentType: 'orchestrator', isReadOnly: false });
+    expect(vi.mocked(toolRegistry.execute).mock.calls.at(-1)![2].runEngineInBrowser).toBe(runEngineInBrowser);
+  });
+
+  it("hands the registry the run's way to the tab's preview pane and the documents the run wrote", async () => {
+    const { toolRegistry } = await import('../tool-registry');
+    vi.mocked(toolRegistry.execute).mockResolvedValueOnce('ok');
+    const onPreviewRequested = vi.fn();
+    const appRun = { written: new Set<string>(), reminded: false };
+    const executor = new OswsToolExecutor({
+      projectId: 'p1',
+      progress: { onEvent: vi.fn() },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      getAgent: () => ({ type: 'orchestrator', hasTool: () => true, tools: ['bash'] } as any),
+      chatMode: false,
+      abortSignal: new AbortController().signal,
+      onPreviewRequested,
+      appRun,
+    });
+    await executor.execute(statusCall('preview /a.scene.json'), { agentType: 'orchestrator', isReadOnly: false });
+    const context = vi.mocked(toolRegistry.execute).mock.calls.at(-1)![2];
+    expect(context.onPreviewRequested).toBe(onPreviewRequested);
+    expect(context.appRun).toBe(appRun);
+  });
+});

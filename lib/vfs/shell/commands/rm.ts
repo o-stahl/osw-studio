@@ -56,13 +56,25 @@ export async function rmCommand(env: ShellEnv): Promise<ShellResult> {
       // Try to delete as file first
       await vfs.deleteFile(projectId, path);
       if (verbose) verboseOutput.push(`removed '${path}'`);
-    } catch {
+    } catch (fileError) {
+      // A path that cannot be changed (a pinned skill's files) says so, rather than being tried
+      // as a folder and reported missing. -f does not hide it: nothing was removed.
+      if ((fileError as { code?: string })?.code === 'EROFS') {
+        hadError = true;
+        errorMessages.push(`rm: cannot remove '${path}': ${(fileError as Error).message}`);
+        continue;
+      }
       // If not a file, try as directory
       if (recursive) {
         try {
           await vfs.deleteDirectory(projectId, path);
           if (verbose) verboseOutput.push(`removed directory '${path}'`);
-        } catch {
+        } catch (dirError) {
+          if ((dirError as { code?: string })?.code === 'EROFS') {
+            hadError = true;
+            errorMessages.push(`rm: cannot remove '${path}': ${(dirError as Error).message}`);
+            continue;
+          }
           if (!force) {
             hadError = true;
             const msg = `rm: cannot remove '${path}': No such file or directory`;

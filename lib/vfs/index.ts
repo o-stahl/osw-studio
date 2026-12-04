@@ -34,7 +34,10 @@ export interface ExportedFile extends Omit<VirtualFile, 'content'> {
 
 /**
  * The path prefixes the VFS manages in memory instead of in the storage adapter: `/.server/`
- * (project backend context) and `/.skills/` (skills).
+ * (project backend context) and `/.skills/` (skills). Under `/.skills/` only the files at its top
+ * are in memory, the skills switched on for every project (`/.skills/<id>.md`). A folder there,
+ * `/.skills/<name>/…`, is a skill kept in the project: ordinary files, stored, checkpointed and
+ * synced like any other (see `lib/skill-apps/`).
  *
  * One exported list, because every layer that has to keep such a path out of ordinary storage —
  * `readFile`, `fileExists`, the archive importer — must agree on what the set is. A second
@@ -46,7 +49,19 @@ export const TRANSIENT_PATH_PREFIXES = ['/.server/', '/.skills/'] as const;
 
 /** Whether a path belongs to a transient namespace. See TRANSIENT_PATH_PREFIXES. */
 export function isTransientPath(path: string): boolean {
+  if (path.startsWith('/.skills/')) return !path.slice('/.skills/'.length).includes('/');
   return TRANSIENT_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+/**
+ * A file at the top of `/.skills/` is one of the skills switched on for every project, held in
+ * memory. Stored in the project it could never be read back, since `readFile` answers that path
+ * from memory, so a write there is refused with where a skill kept in the project goes instead.
+ */
+function refuseSkillsTop(path: string): void {
+  if (path.startsWith('/.skills/') && isTransientPath(path)) {
+    throw Object.assign(new Error(`Cannot write ${path}: files at the top of /.skills/ are the skills set up in Settings. A skill kept in this project goes in a folder of its own: /.skills/<name>/SKILL.md`), { code: 'EROFS' });
+  }
 }
 
 export class VirtualFileSystem {
@@ -54,6 +69,12 @@ export class VirtualFileSystem {
   private initialized = false;
   private initPromise: Promise<void> | null = null;
   private transientFiles: Map<string, VirtualFile> = new Map();
+  /**
+   * The skills each project pins, shown read-only at `/.skills/<name>/`: projectId → path → file.
+   * Kept per project, unlike the transient files above, because two projects pin different skills.
+   * Filled by `lib/skill-apps/pins.ts` from the built-in library.
+   */
+  private pinnedSkills: Map<string, Map<string, VirtualFile>> = new Map();
   private generatedFiles: Map<string, VirtualFile> = new Map();
   private syncTimeouts: Map<string, NodeJS.Timeout> = new Map(); // Debounce sync calls
 
@@ -163,6 +184,65 @@ export class VirtualFileSystem {
     } catch (error) {
       logger.error('[VFS] Failed to mount transient skills', error);
     }
+  }
+
+  /** Shows `files` as the project's pinned skills, in place of what was shown before. */
+  mountPinnedSkills(projectId: string, files: Array<{ skill: string; path: string; content: string | ArrayBuffer }>): void {
+    const now = new Date();
+    const mounted = new Map<string, VirtualFile>();
+    for (const f of files) {
+      mounted.set(f.path, {
+        id: `pinned-skill-${f.path}`,
+        projectId,
+        path: f.path,
+        name: f.path.split('/').pop() || f.path,
+        type: typeof f.content === 'string' ? 'text' : 'binary',
+        content: f.content,
+        mimeType: f.path.endsWith('.md') ? 'text/markdown' : f.path.endsWith('.json') ? 'application/json' : f.path.endsWith('.js') ? 'application/javascript' : 'application/octet-stream',
+        size: typeof f.content === 'string' ? new Blob([f.content]).size : f.content.byteLength,
+        createdAt: now,
+        updatedAt: now,
+        metadata: { isTransient: true, isReadOnly: true, pinnedSkill: f.skill },
+      });
+    }
+    if (mounted.size) this.pinnedSkills.set(projectId, mounted);
+    else this.pinnedSkills.delete(projectId);
+  }
+
+  /** The paths of the project's pinned skill files. */
+  pinnedSkillPaths(projectId: string): string[] {
+    return [...(this.pinnedSkills.get(projectId)?.keys() ?? [])];
+  }
+
+  /** Whether `path` is a pinned skill's folder or inside one: shown from the library, read-only. */
+  isPinnedSkillPath(projectId: string, path: string): boolean {
+    return this.pinnedSkillAt(projectId, path) !== null;
+  }
+
+  /** The pinned skill whose folder holds `path`, or null. */
+  private pinnedSkillAt(projectId: string, path: string): string | null {
+    const files = this.pinnedSkills.get(projectId);
+    const folder = path.match(/^\/\.skills\/([^/]+)(?:\/|$)/)?.[1];
+    if (!files || !folder) return null;
+    const prefix = `/.skills/${folder}/`;
+    for (const p of files.keys()) if (p.startsWith(prefix)) return folder;
+    return null;
+  }
+
+  /** Refuses a change inside a pinned skill's folder: it is the library's, not the project's. */
+  private refusePinned(projectId: string, ...paths: string[]): void {
+    for (const path of paths) {
+      const skill = this.pinnedSkillAt(projectId, path);
+      if (skill) {
+        const message = `Cannot change ${path}: /.skills/${skill}/ is the built-in skill ${skill}, pinned in /.skills.json and read-only. To change it, copy it into the project with: skill eject ${skill}`;
+        throw Object.assign(new Error(message), { code: 'EROFS' });
+      }
+    }
+  }
+
+  /** In-memory files a listing shows with `includeTransient`: the skills and server context, and the project's pinned skills. */
+  private transientFor(projectId: string): VirtualFile[] {
+    return [...this.transientFiles.values(), ...(this.pinnedSkills.get(projectId)?.values() ?? [])];
   }
 
   /**
@@ -1025,6 +1105,8 @@ export class VirtualFileSystem {
       if (path.startsWith('/.server/')) {
         return await this.createServerContextFile(path, content as string);
       }
+      refuseSkillsTop(path);
+      this.refusePinned(projectId, path);
 
       const existing = await this.adapter.getFile(projectId, path);
       if (existing) {
@@ -1104,6 +1186,9 @@ export class VirtualFileSystem {
       return generatedFile;
     }
 
+    const pinned = this.pinnedSkills.get(projectId)?.get(cleanPath);
+    if (pinned) return pinned;
+
     const file = await this.adapter.getFile(projectId, cleanPath);
     if (!file) {
       logger.debug('VFS: File not found for read', { projectId, path: cleanPath, originalPath: path });
@@ -1126,6 +1211,7 @@ export class VirtualFileSystem {
       if (this.generatedFiles.has(path)) {
         return true;
       }
+      if (this.pinnedSkills.get(projectId)?.has(path)) return true;
 
       const file = await this.adapter.getFile(projectId, path);
       return !!file;
@@ -1152,6 +1238,8 @@ export class VirtualFileSystem {
       if (path.startsWith('/.server/')) {
         return await this.updateServerContextFile(path, content as string);
       }
+      refuseSkillsTop(path);
+      this.refusePinned(projectId, path);
 
       const file = await this.adapter.getFile(projectId, path);
       if (!file) {
@@ -1180,6 +1268,7 @@ export class VirtualFileSystem {
 
   async deleteFile(projectId: string, path: string, options?: { silent?: boolean }): Promise<void> {
     this.ensureInitialized();
+    this.refusePinned(projectId, path);
 
     try {
       await this.adapter.deleteFile(projectId, path);
@@ -1193,6 +1282,7 @@ export class VirtualFileSystem {
   async renameFile(projectId: string, oldPath: string, newPath: string): Promise<VirtualFile> {
     this.ensureInitialized();
     
+    this.refusePinned(projectId, oldPath, newPath);
     const file = await this.readFile(projectId, oldPath);
     if (newPath === oldPath) return file;
     // Created before the old one is deleted: createFile refuses a path that exists, and the file
@@ -1211,6 +1301,7 @@ export class VirtualFileSystem {
    */
   async createDirectory(projectId: string, path: string, options?: { silent?: boolean }): Promise<void> {
     this.ensureInitialized();
+    this.refusePinned(projectId, path);
 
     const existing = await this.adapter.getTreeNode(projectId, path);
     if (existing) {
@@ -1265,7 +1356,7 @@ export class VirtualFileSystem {
 
     // Include transient files if requested
     if (options?.includeTransient) {
-      const transientFilesArray = Array.from(this.transientFiles.values());
+      const transientFilesArray = this.transientFor(projectId);
 
       if (path === '/') {
         // Root: include all transient files
@@ -1343,8 +1434,7 @@ export class VirtualFileSystem {
 
     // Include transient files if requested
     if (options?.includeTransient) {
-      const transientFilesArray = Array.from(this.transientFiles.values());
-      result = [...result, ...transientFilesArray];
+      result = [...result, ...this.transientFor(projectId)];
     }
 
     return result;
@@ -1352,6 +1442,7 @@ export class VirtualFileSystem {
 
   async deleteDirectory(projectId: string, path: string): Promise<void> {
     this.ensureInitialized();
+    this.refusePinned(projectId, path);
 
     const allFiles = await this.adapter.listFiles(projectId);
     const dirPath = path.endsWith('/') ? path : path + '/';
@@ -1375,6 +1466,7 @@ export class VirtualFileSystem {
 
   async renameDirectory(projectId: string, oldPath: string, newPath: string): Promise<void> {
     this.ensureInitialized();
+    this.refusePinned(projectId, oldPath, newPath);
     
     const oldNode = await this.adapter.getTreeNode(projectId, oldPath);
     if (oldNode) {
@@ -1436,6 +1528,7 @@ export class VirtualFileSystem {
 
   async moveFile(projectId: string, oldPath: string, newPath: string): Promise<VirtualFile> {
     this.ensureInitialized();
+    this.refusePinned(projectId, oldPath, newPath);
     
     const existing = await this.adapter.getFile(projectId, newPath);
     if (existing) {
@@ -1453,6 +1546,7 @@ export class VirtualFileSystem {
 
   async moveDirectory(projectId: string, oldPath: string, newPath: string): Promise<void> {
     this.ensureInitialized();
+    this.refusePinned(projectId, oldPath, newPath);
     
     const normalizedNew = newPath.endsWith('/') ? newPath : newPath + '/';
     const normalizedOld = oldPath.endsWith('/') ? oldPath : oldPath + '/';

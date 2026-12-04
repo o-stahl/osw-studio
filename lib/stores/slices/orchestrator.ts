@@ -25,6 +25,7 @@ import { handleBuildRequested } from '@/lib/server-generate/build-delegation-han
 import { handleSearchRequested } from '@/lib/server-generate/search-delegation-handler';
 import { handleImageRequested } from '@/lib/server-generate/image-delegation-handler';
 import { handleRenderRequested, handleSelectionRequested } from '@/lib/server-generate/render-delegation-handler';
+import { handleEngineRequested } from '@/lib/server-generate/engine-delegation-handler';
 import { imageModelFor } from '@/lib/llm/image-gen';
 import { playTaskCompleteSound, playTaskCompleteSoundSubtle } from '@/lib/utils/task-complete-sound';
 import { checkpointManager } from '@/lib/vfs/checkpoint';
@@ -1610,6 +1611,16 @@ export const createOrchestratorSlice: StateCreator<CombinedState, [], [], Orches
           void handleRenderRequested(data as unknown as Parameters<typeof handleRenderRequested>[0], async (pid) => {
             await Promise.all([whenFilesSynced(pid), mcpPulls.get(pid)]);
           });
+          return;
+        }
+        if (event === 'engine_requested') {
+          // A skill app's engine call for a server run or an MCP client, run as a render is: by the
+          // tab that has the project, once the pulls already under way for it have landed. What is
+          // selected in an app's screen and what `preview` shows come the same way, for the tab
+          // that has the project open.
+          void handleEngineRequested(data as unknown as Parameters<typeof handleEngineRequested>[0], async (pid) => {
+            await Promise.all([whenFilesSynced(pid), mcpPulls.get(pid)]);
+          }, () => get().projectId || null);
           return;
         }
         if (event === 'selection_requested') {

@@ -54,6 +54,7 @@ import { AgentLoop } from './core/agent-loop';
 import { ContextManagerImpl } from './core/context-manager';
 import { OswsProviderAdapter, ProviderApiError } from './provider-adapter';
 import { OswsToolExecutor } from './tool-executor';
+import { appDocumentsAtEnd, newAppRun } from '@/lib/skill-apps/write-guard';
 import { MultiAgentCoordinator } from './coordinator';
 import type { Message, ProgressReporter, CostTracker, AgentLoopConfig, AgentLoopResult, CompactionConfig } from './core/types';
 import type { SentBlock } from '@/lib/semantic-blocks/types';
@@ -193,6 +194,8 @@ export class MultiAgentOrchestrator {
   private readVersions = new Map<string, number>();
   /** Placeholders a message of this conversation asked to have built (`data-osw-block` values). */
   private askedPlaceholders = new Set<string>();
+  /** This task's dealings with app documents: what it wrote, what was refused, whether it was reminded. */
+  private appRun = newAppRun();
 
   private stopped = false;
   /** How to stop each loop running now. A stop reaches all of them, whichever execute began it. */
@@ -285,6 +288,7 @@ export class MultiAgentOrchestrator {
     logger.info('[MultiAgentOrchestrator] Starting execution', { agent: this.rootAgent.type });
 
     for (const block of options?.semanticBlocks ?? []) if (block.placementId) this.askedPlaceholders.add(block.placementId);
+    this.appRun = newAppRun();
     this.stopped = false;
     this.abortController = new AbortController();
     this.taskCost = 0;
@@ -341,7 +345,7 @@ export class MultiAgentOrchestrator {
       // took it along, so a conversation with no user message left gets it again.
       let projectContext = '';
       if (!hasExistingSystemMessage || !conversation.messages.some((m) => m.role === 'user')) {
-        projectContext = await buildProjectContext(fileTreeStr, serverCtxMeta);
+        projectContext = await buildProjectContext(fileTreeStr, serverCtxMeta, this.projectId);
       }
 
       // 2. Skill evaluation (orchestrator only)
@@ -469,7 +473,10 @@ export class MultiAgentOrchestrator {
 
       // 5. Post-run: checkpoint
       if (this.rootAgent.type !== 'setup') {
-        await this.recordAutoCheckpoint(`After: ${userPrompt.substring(0, 60)}`, { key: 'afterPrompt', values: { prompt: userPrompt.substring(0, 60) } });
+        // Named after the person's own words: context put ahead of them (a selection, their edits in
+        // an app's screen) would otherwise fill the name.
+        const named = (cleanPrompt.trim() || userPrompt).substring(0, 60);
+        await this.recordAutoCheckpoint(`After: ${named}`, { key: 'afterPrompt', values: { prompt: named } });
       }
 
       return {
@@ -536,7 +543,7 @@ export class MultiAgentOrchestrator {
         } catch { /* ignore */ }
         const serverCtxMeta = this.getVFS().getServerContextMetadata();
         const systemPrompt = await this.rootSystemPrompt(serverCtxMeta, this.checkModelSupportsTools());
-        const projectContext = await buildProjectContext(fileTreeStr, serverCtxMeta);
+        const projectContext = await buildProjectContext(fileTreeStr, serverCtxMeta, this.projectId);
         return { systemPrompt, projectContext };
       },
     };
@@ -675,8 +682,11 @@ export class MultiAgentOrchestrator {
         matchElements: this.serverContext?.matchElements,
         matchLines: this.serverContext?.matchLines,
         renderInBrowser: this.serverContext?.renderInBrowser,
+        runEngineInBrowser: this.serverContext?.runEngineInBrowser,
+        onPreviewRequested: this.serverContext?.onPreviewRequested,
         imageInput: this.modelReadsImages(),
         expectedPlaceholders: this.askedPlaceholders,
+        appRun: this.appRun,
       });
       executor.onAfterExecute = async (toolCall, result, durationMs) => {
         track('tool_call', {
@@ -911,7 +921,13 @@ export class MultiAgentOrchestrator {
         await new Promise(resolve => setTimeout(resolve, 400));
         const errors = this.drainErrors();
         if (errors.length > 0) return formatRuntimeErrors(errors);
-        return null;
+        // App documents this task wrote that do not load or still have problems, said once.
+        try {
+          return await appDocumentsAtEnd(this.getVFS(), this.projectId, this.appRun, this.serverContext?.runEngineInBrowser);
+        } catch (error) {
+          logger.warn('[Orchestrator] Could not check the app documents this task wrote', error);
+          return null;
+        }
       };
     }
     if (this.rootAgent.type === 'interview' && this.interviewTemplateId) {

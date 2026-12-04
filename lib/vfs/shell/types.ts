@@ -40,6 +40,8 @@ export interface ShellContext {
   matchLines?: LineMatcher;
   /** Renders a page in an open browser tab, where this process has none (server runs, MCP). */
   renderInBrowser?: (job: RenderJob) => Promise<RenderResult>;
+  /** Runs a skill app's engine call in an open browser tab, where this process has none (server runs, MCP). */
+  runEngineInBrowser?: import('@/lib/skill-apps/engines').RunEngineInBrowser;
   /** Takes the images a command made for the model to look at. Absent: nothing can carry them. */
   onImages?: (images: ScreenshotImage[]) => void;
   /** Whether the model running the command reads images. */

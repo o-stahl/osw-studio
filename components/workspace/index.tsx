@@ -97,6 +97,8 @@ import { useMobileViewport } from '@/lib/hooks/use-mobile-viewport';
 import { ChatThread } from '@/components/quick-edit/thread';
 import { splitRuns } from '@/lib/quick-edit/runs';
 import { undoTarget, redoTarget, retryStart } from '@/lib/quick-edit/undo';
+import { markSelectionSent, selectionForMessage } from '@/lib/skill-apps/selection';
+import { markPersonEditsSent, personEditsForMessage } from '@/lib/skill-apps/person-edits';
 
 interface WorkspaceProps {
   project: Project;
@@ -1728,10 +1730,14 @@ export function Workspace({ project, onBack, backLabel, workspaceId, initialPrev
   // Listen for showPreview event (dispatched by AI preview command).
   // Only puts the panel on screen — never closes it if it is already there.
   useEffect(() => {
-    const handler = () => { useWorkspaceStore.getState().revealPanel('preview'); };
+    const handler = (e: Event) => {
+      const asked = (e as CustomEvent<{ projectId?: string } | null>).detail?.projectId;
+      if (asked && asked !== project.id) return;
+      useWorkspaceStore.getState().revealPanel('preview');
+    };
     window.addEventListener('showPreview', handler);
     return () => window.removeEventListener('showPreview', handler);
-  }, []);
+  }, [project.id]);
 
   const handleSetEntryPoint = useCallback(async (path: string) => {
     try {
@@ -2062,6 +2068,42 @@ export function Workspace({ project, onBack, backLabel, workspaceId, initialPrev
     }
     return () => { cancelled = true; };
   }, [project.id, backendEnabled]);
+
+  // Show the built-in skills the project pins in /.skills.json at /.skills/<name>/, and again after
+  // the pins or the project's own skill folders change. Unchanged, a call reads two listings and
+  // returns.
+  useEffect(() => {
+    const projectId = project.id;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let left = false;
+    // Leaving the project lets go of its pinned skills and its apps' engines, unless a run there
+    // still works and needs them.
+    const release = () => {
+      if (useWorkspaceStore.getState().isProjectGenerating(projectId)) return;
+      void Promise.all([import('@/lib/skill-apps/pins'), import('@/lib/skill-apps/engine-host')])
+        .then(([{ forgetPinnedMounts }, { stopEngines }]) => { forgetPinnedMounts(vfs, projectId); stopEngines(projectId); })
+        .catch((error) => logger.warn('[Workspace] Could not let go of the project\'s skills', error));
+    };
+    const mount = () => {
+      void import('@/lib/skill-apps/pins')
+        .then(({ ensurePinnedMounts }) => ensurePinnedMounts(vfs, projectId))
+        // A mount still under way when the project was left would otherwise stay.
+        .then(() => { if (left) release(); })
+        .catch((error) => logger.warn('[Workspace] Could not show pinned skills', error));
+    };
+    const later = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(mount, 300);
+    };
+    mount();
+    window.addEventListener('filesChanged', later);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('filesChanged', later);
+      left = true;
+      release();
+    };
+  }, [project.id]);
 
   // MEMORY CLEANUP: Unload project data from singletons when leaving the workspace
   // This prevents memory accumulation across project switches
@@ -2430,6 +2472,11 @@ export function Workspace({ project, onBack, backLabel, workspaceId, initialPrev
     const source = focusIncluded && focusContext?.srcAttr ? await sourceRefOf(project.id, focusContext.srcAttr) : null;
     const included = focusMessageContext(focusContext, focusIncluded, target => focusContextBlock(target, source));
     if (included.promptBlock) contextParts.push(included.promptBlock);
+    // What the person changed and selected in an app's screen goes with their next message, once.
+    const personEdits = personEditsForMessage(project.id);
+    if (personEdits) contextParts.push(personEdits);
+    const appSelected = selectionForMessage(project.id);
+    if (appSelected) contextParts.push(appSelected);
     const blocks = placedBlocks.length > 0 ? await resolvePlacedBlocks(project.id, placedBlocks) : [];
     if (blocks.length > 0) contextParts.push(placedBlocksPrompt(blocks));
     if (contextParts.length > 0) messageContent = contextParts.join('\n\n') + '\n\n' + messageContent;
@@ -2453,6 +2500,8 @@ export function Workspace({ project, onBack, backLabel, workspaceId, initialPrev
     // request is still in the composer, so spending the inclusion and dropping the attachments and
     // placed blocks here would throw away the context for a message the person still has to send.
     if (!started) return;
+    if (appSelected) markSelectionSent(project.id, appSelected);
+    if (personEdits) markPersonEditsSent(project.id, personEdits);
 
     // Post-generation UI cleanup.
     //

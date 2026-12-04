@@ -1,5 +1,6 @@
 import type { ShellEnv, ShellResult } from '../types';
 import { applyRedirectGuarded, normalizePath, truncate } from '../runtime';
+import { pinnedOutside } from './search-shared';
 
 /** `find` — find files by name or type. */
 export async function findCommand(env: ShellEnv): Promise<ShellResult> {
@@ -38,6 +39,7 @@ export async function findCommand(env: ShellEnv): Promise<ShellResult> {
 
   const res = entries
     .filter((e: any) => e.path === root || e.path.startsWith(prefix))
+    .filter((e: any) => !pinnedOutside(e, root))
     .filter((e: any) => {
       // Filter by maxdepth
       const entryDepth = e.path === '/' ? 0 : e.path.split('/').filter(Boolean).length;

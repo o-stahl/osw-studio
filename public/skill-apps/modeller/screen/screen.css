@@ -1,0 +1,148 @@
+/* The modeller's screen. Colours follow OSW Studio's theme, which arrives as data-theme on <html>. */
+:root {
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --border: #dedede;
+  --text: #1a1a1a;
+  --muted: #666666;
+  --hover: #f0f0f0;
+  --accent: #dd5b22;
+  --accent-soft: rgba(221, 91, 34, 0.14);
+  --problem: #d92d20;
+  --problem-soft: rgba(217, 45, 32, 0.1);
+}
+:root[data-theme="dark"] {
+  --bg: #171717;
+  --panel: #232323;
+  --border: #3d3d3d;
+  --text: #f5f5f5;
+  --muted: #a3a3a3;
+  --hover: #2e2e2e;
+  --accent: #f5793f;
+  --accent-soft: rgba(245, 121, 63, 0.18);
+  --problem: #f97066;
+  --problem-soft: rgba(249, 112, 102, 0.14);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow: hidden;
+}
+#stage { position: relative; min-width: 0; min-height: 0; }
+#canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+#canvas:active { cursor: grabbing; }
+#canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+#views {
+  position: absolute; left: 10px; bottom: 10px;
+  display: flex; flex-wrap: wrap; gap: 4px;
+}
+button { font: inherit; color: inherit; }
+#views button {
+  padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); font-size: 12px; cursor: pointer;
+}
+#views button:hover { background: var(--hover); }
+#views button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+#notice {
+  position: absolute; left: 10px; right: 10px; top: 10px; margin: 0;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel); font-size: 12px;
+}
+#notice.problem { border-color: var(--problem); color: var(--problem); }
+#side {
+  min-width: 0; min-height: 0; overflow: auto;
+  border-left: 1px solid var(--border); background: var(--panel);
+}
+#side section { padding: 10px 10px 4px; }
+#side section + section { border-top: 1px solid var(--border); }
+h2 {
+  margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--muted);
+}
+h2 .count { font-weight: 400; letter-spacing: 0; text-transform: none; }
+ul { list-style: none; margin: 0; padding: 0 0 6px; }
+li + li { margin-top: 2px; }
+li > button, li > div {
+  display: block; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px;
+  background: none; text-align: left;
+}
+li > button { cursor: pointer; }
+li > button:hover { background: var(--hover); }
+li > button[aria-current="true"] { background: var(--accent-soft); }
+li > button[aria-current="true"] .id { color: var(--accent); }
+.id { font-weight: 600; }
+.what { color: var(--muted); }
+.hint { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
+.problem .id { color: var(--problem); }
+li.problem > div { background: var(--problem-soft); }
+pre {
+  margin: 0 0 8px; padding: 7px 8px; border-radius: 6px; background: var(--hover);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; word-break: break-word;
+}
+/* While the agent works the controls are hidden: nothing of the person's is in the way. */
+:root[data-busy] .control { display: none !important; }
+/* The shelf at the top of the side: says the scene can be edited, and holds the switch and the drag modes. */
+#shelf { background: var(--accent-soft); }
+#shelf .shelf-row { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+#shelf-text { flex: 1; margin: 0; font-size: 12px; }
+#edit-toggle {
+  padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel);
+  color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+#edit-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
+/* The drag modes sit in the view's top right while editing; a notice then leaves them room. */
+#modes { position: absolute; top: 10px; right: 10px; display: flex; }
+#modes[hidden] { display: none; }
+#modes button {
+  padding: 3px 10px; border: 1px solid var(--border); background: var(--panel); font-size: 12px;
+  cursor: pointer; margin-left: -1px; border-radius: 0;
+}
+#modes button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+#modes button:last-child { border-radius: 0 6px 6px 0; }
+#modes button:hover { background: var(--hover); }
+#modes button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+:root[data-editing] #notice { right: 200px; }
+:root[data-editing][data-busy] #notice { right: 10px; }
+.row.picture-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#objects li > button { padding-left: calc(7px + var(--depth, 0) * 14px); }
+#objects li[data-depth]:not([data-depth="0"]) > button::before { content: "└ "; color: var(--muted); }
+#objects li[draggable="true"] > button { cursor: grab; }
+#objects li.drop-target > button, h2.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* Each label above its field, so a field has the column's whole width however narrow the side is. */
+form#fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 10px; }
+form#fields label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+form#fields label:first-child { margin-top: 0; }
+form#fields .xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+form#fields .xyz.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+input, select {
+  width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 12px; line-height: 1.4;
+}
+/* The spinner arrows take most of a narrow number field; the keyboard's arrows still step it. */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0 0 8px; }
+.row .label { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.row button {
+  padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+  font-size: 12px; cursor: pointer;
+}
+.row button:hover:not(:disabled) { background: var(--hover); }
+.row button:disabled { opacity: 0.5; cursor: default; }
+#delete { color: var(--problem); }
+#editor .hint, #editor .error { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+#editor .error { color: var(--problem); }
+#canvas.dragging { cursor: move; }
+form#fields .apply { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+form#fields .apply button { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font-size: 12px; cursor: pointer; }
+@media (max-width: 560px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 42%); }
+  #side { border-left: 0; border-top: 1px solid var(--border); }
+}

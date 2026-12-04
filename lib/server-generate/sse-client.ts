@@ -54,8 +54,9 @@ export class SSEClient {
       // Requests from an MCP client, which this tab answers because it holds the provider key
       // and the local copy of the project.
       'mcp_run_requested', 'mcp_project_changed', 'mcp_deployment_changed',
-      // Pages a server run or an MCP client needs rendered, and what this tab has selected.
-      'render_requested', 'selection_requested',
+      // Pages a server run or an MCP client needs rendered, what this tab has selected, and skill
+      // app engine calls they need run.
+      'render_requested', 'selection_requested', 'engine_requested',
     ];
 
     for (const eventType of eventTypes) {

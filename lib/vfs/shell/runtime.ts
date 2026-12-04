@@ -43,8 +43,9 @@ export async function ensureDirectory(vfs: VirtualFileSystem, projectId: string,
     try {
       // relies on createDirectory being idempotent
       await vfs.createDirectory(projectId, cur);
-    } catch {
-      // ignore
+    } catch (error) {
+      // A folder already there is fine; one that may not be changed (a pinned skill's) is not.
+      if ((error as { code?: string })?.code === 'EROFS') throw error;
     }
   }
 }

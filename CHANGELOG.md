@@ -1,5 +1,58 @@
 # Changelog
 
+## v1.114.0 - 2026-12-04
+
+### Skill apps
+- **A skill folder with an `app.json` is an app that adds one shell command**: `parseAppManifest` (`lib/skill-apps/manifest.ts`) reads the manifest beside `SKILL.md` and an engine module; `appForCommand` dispatches `<app> <verb> [document] [id] [options]` from `cli-shell.ts`.
+- **Skill folders under `/.skills/<name>/` are stored project files**: `isTransientPath` (`lib/vfs/index.ts`) keeps only the top of `/.skills/` in memory, so a folder there is stored, checkpointed and synced. A write at the top fails with `EROFS` (`refuseSkillsTop`); `VirtualServer` leaves `/.skills/` out of the site.
+- **An app's engine runs in a worker inside a sandboxed, network-blocked frame**: `EngineSandbox` (`lib/sandbox/engine-sandbox.ts`) loads the folder's modules from blob URLs (`planModules`). `callEngine` (`engine-host.ts`) keeps one engine per project and folder, queues calls and stops one past its limit or after an uncaught error; `stopEngines` runs when a project is left.
+- **App commands get help, output shape and exit codes from the host**: `--help` from `app.json`, the document left out when there is one, `check` findings one per line, exit status 0/1/2, long output cut, `--out` written by the host with a dot-folder note (`report.ts`, `command.ts`).
+- **A write that would stop an app document loading is refused and the file put back**: `beginAppWriteGuard` (`lib/skill-apps/write-guard.ts`) validates each document a `bash` command or MCP `files_write` changed, checks it and reports the change from its last check.
+- **The completion gate lists the app documents a run left broken, once**: `appDocumentsAtEnd` reads `AppRun.written` in the orchestrator's completion check.
+- **Built-in skills are pinned in `/.skills.json` and shown read-only**: `libraryIndex`/`libraryFiles` read `public/skill-apps/`; `ensurePinnedMounts` shows them with `vfs.mountPinnedSkills` (`metadata.pinnedSkill`). The editor opens them read-only; writes, `rm` and `cp` there fail with `EROFS` and the `skill eject` hint.
+- **`rg`, `grep` and `find` skip pinned skills unless started inside one**: `pinnedOutside` (`shell/commands/search-shared.ts`).
+- **`skill` lists, adds, removes, makes, ejects, exports and imports skills**: `skill-command.ts`; `skill new` writes an app whose screen edits an item's text (`skeletonFiles`); `import` refuses absolute or `..` paths, a zip without `SKILL.md` and more than 2000 files.
+- **`skill` writes and an app verb's `--out` count as writes**: `skillCommandWrites` and `isAppOutCommand` in Chat mode and write scopes; `skill` is in the permission gate (`permissions.ts`).
+- **The system prompt lists the project's apps**: `appsSection` in `buildProjectContext`, one line per app with its command, and one for the built-in skills not added yet.
+- **Server runs and MCP run app engines in an open tab**: `requestEngineCall` emits `engine_requested`; the tab claims it on `/api/server-generate/engine-call` (`handleEngineRequested`) and posts progress and the outcome, bytes as `{ "$bytes": base64 }`. MCP `bash` lists `skill` and mounts the pins.
+
+### App screens
+- **`preview <document>` shows an app's document in its screen in the preview pane**: `app.json` `"screen"` names the page; `buildScreen` (`lib/skill-apps/screen.ts`) inlines its stylesheets and plans its one module script. `previewShown` in the layout slice; the site stays mounted underneath.
+- **A screen runs in a sandboxed frame inside a wrapper frame with one policy**: `ScreenSandbox` (`lib/sandbox/screen-sandbox.ts`), `frame-src 'none'`, `form-action 'none'`; `ctx` gives `read`, `list`, `asset`, `document`, `theme`, `on` and `select`.
+- **A screen redraws on writes without reloading**: `openScreen` (`screen-host.ts`) tells it which files it read changed; a change to the skill's own files starts it again.
+- **A screen's selection is read by `<app> selection` and sent with the next message**: once (`selectionForMessage`, spent by `markSelectionSent(projectId, line)`), ids kept to one line without backticks. The strip shows it; server runs ask the tab with the project open.
+- **`ctx.write(path, text, { base, label })` saves a screen's edit**: `screen-host.ts` refuses another app's file, a stale `base`, a document over 2 MB, one that would not load, and any write during an agent run.
+- **One checkpoint per burst of screen edits**: label key `beforeScreenEdits`, recorded at the first edit after the screen opens, a run ends or someone else changes the file.
+- **Screen edits have their own undo and redo**: kept per document by the host (`History`, last 100), strip buttons and Cmd/Ctrl+Z in the frame; cleared when the agent or the editor changes the file. The strip shows Saved, Saving… or Not saved.
+- **A screen's `<html>` has `data-busy` while an agent run works**: also `ctx.busy` and `ctx.on('busy')`, from the store's `generating`.
+- **The next message lists what the person changed in a screen**: `personEditsForMessage` (`lib/skill-apps/person-edits.ts`) gives each write's label once, ahead of the selection line; `markPersonEditsSent(projectId, line)` spends only what that line listed.
+- **`ctx.export({ verb, type, target, name, options })` downloads a file an app's verb made**: only verbs with `out` in `app.json`; `options` reach the verb as strings, numbers or booleans (`verbOptions`); the extension is always the type's (`EXTENSIONS`); nothing is written to the project.
+
+### Modeller
+- **The modeller is the first built-in app**: `*.scene.json` scenes with `check`, `show`, `render` and `export` (glTF, STL); three.js r187 bundled in `modeller/lib/three.js`. `[x, 0, z]` with `"on"` reads as `[x, z]`; the export reply gives the model's size.
+- **The modeller's screen orbits the scene with its objects beside it**: `public/skill-apps/modeller/screen/`; `check` findings are not shown there (the agent gets them on write); a file that does not load lists its errors.
+- **The modeller's screen edits the scene**: an Edit toggle on the side panel's shelf (Done while editing); fields for id, what it stands on, position, turn, tilt, scale, size and material; Add, Duplicate, Delete; downloads as `.glb`, `.stl` or `.png` from a chosen view and size.
+- **Modeller edits splice one value into the text**: `edit.js` (`setFields`, `duplicateObject`, `addObject`, `deleteObject`, `renameObject`, `scaleObject`) on the text the last queued edit left; `jsonc.js` records each value's `start` and `end`.
+- **The modeller's screen has transform handles in Move, Turn and Scale modes**: three.js `TransformControls` (added to `modeller/lib/three.js` with `Matrix4`, `Euler`, `Quaternion`), modes in the view's top right; rotation snaps to 1°, 15° with Shift; each release is one write.
+- **The modeller's objects list is a tree of what stands on what**: `standOn` in `modeller/screen/screen.js`; a row dropped on another row stands that object on it, where it is if it is over it, else in its middle; dropped on the Objects heading, on the ground. An object cannot stand on what it carries.
+- **Scene objects tilt**: `"tilt": [x, z]` degrees about the base centre, before `"turn"` (objects only, not parts). `check` treats a tilted solid as its outline from above and its lowest to highest point (`tiltSolids` in `scene.js`); `render.js` draws the true pose; `show` prints `tilt`.
+- **`scaleObject` scales per axis**: `[x, y, z]` along the object's axes; a cylinder keeps x and z equal, a sphere all three; parts turned a quarter swap x and z, other turns need x equal to z.
+
+### Preview and pages
+- **`preview` shows a picture, and refuses what it cannot show**: `previewTarget`/`previewReply` (`lib/skill-apps/preview-target.ts`); a missing file or one that is not a page, picture or app document exits 1. It answered "Preview navigated" for any path.
+- **Server-run and MCP `preview` is shown by the tab with the project open and confirmed**: `requestPreview` (`lib/server-generate/preview-requests.ts`); with no such tab the command says so. `showInPreview` events carry the project, and other projects' panes ignore them.
+- **`screenshot` and `inspect` on an app document point to the app's command**: `documentInstead` in `render-shared.ts`.
+- **The preview pane's page picker lists app documents under the pages**: `useAppDocuments`.
+
+### Agent and shell
+- **Pictures a command made come with a caption that says the user did not write it**: `imagesCaption` (`lib/llm/core/agent-loop.ts`) gives the command. It read "the screenshot command just made".
+- **A failed script that opened a binary project file is told scripts get text files only**: `binaryFileNote` (`lib/scripting/binary-file-note.ts`) reads the end of each line that says "No such file or directory".
+- **The checkpoint after a run takes its name from the person's own words**: `displayPrompt` in `MultiAgentOrchestrator.execute`. It took the first 60 characters of the message with the context put ahead of it, such as a selected element or placed blocks.
+- **`ls <folder>` lists its subfolders with a trailing slash**: `shell/commands/ls.ts`; only its files were listed. `ls /` still lists every file.
+
+### Tests
+- **New test files**: `lib/skill-apps/__tests__/` (`screen`, `screen-host`, `screen-write`, `engine-host`, `preview-target`, `selection`, `person-edits`, `pins`, `write-guard` and others), `lib/sandbox/__tests__/screen-sandbox`, `engine-sandbox`, `components/preview/__tests__/shown-in-preview`, `preview-shown`, `lib/llm/__tests__/tool-registry-preview`, `tool-registry-script-binary`, `lib/scripting/__tests__/binary-file-note`, `lib/server-generate/__tests__/engine-*`, `app/api/server-generate/engine-call/__tests__/route`, `lib/vfs/__tests__/cli-shell-ls-folders`.
+
 ## v1.113.0 - 2026-11-27
 
 ### Web search

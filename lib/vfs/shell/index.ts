@@ -35,6 +35,7 @@ import { runtimeCommand } from './commands/runtime';
 import { screenshotCommand } from './commands/screenshot';
 import { searchCommand } from './commands/search';
 import { sedCommand } from './commands/sed';
+import { skillCommand } from './commands/skill';
 import { sleepCommand } from './commands/sleep';
 import { sortCommand } from './commands/sort';
 import { specCommand } from './commands/spec';
@@ -74,6 +75,7 @@ export const SHELL_HANDLERS: Record<string, ShellHandler> = {
   'screenshot': screenshotCommand,
   'search': searchCommand,
   'sed': sedCommand,
+  'skill': skillCommand,
   'sleep': sleepCommand,
   'sort': sortCommand,
   'spec': specCommand,

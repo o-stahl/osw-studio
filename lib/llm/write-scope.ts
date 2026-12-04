@@ -6,7 +6,7 @@
  * has no symlinks, so a plain reject is sufficient.
  */
 
-import { alwaysWriteCommands, isScreenshotOutFlag, isScriptCommand, isSedInPlaceFlag, parseSedArgs } from '@/lib/vfs/shell-commands';
+import { alwaysWriteCommands, isAppOutCommand, isScreenshotOutFlag, isScriptCommand, isSedInPlaceFlag, parseSedArgs, skillCommandWrites } from '@/lib/vfs/shell-commands';
 import { sqliteChangesData } from './permissions';
 import { normalizePath } from '@/lib/vfs/shell/paths';
 import { commandStages } from './bash-command';
@@ -28,6 +28,8 @@ function isWriteCommand(cmd: string[]): boolean {
   if (c === 'sed' && cmd.slice(1).some(isSedInPlaceFlag)) return true;
   if (c === 'curl' && (cmd.includes('-o') || cmd.includes('--output'))) return true;
   if (c === 'screenshot' && cmd.slice(1).some(isScreenshotOutFlag)) return true;
+  if (isAppOutCommand(cmd)) return true;
+  if (skillCommandWrites(cmd)) return true;
   if (hasRedirect(cmd)) return true;
   return false;
 }
@@ -76,6 +78,27 @@ function ownTargets(cmd: string[]): string[] | null {
     // Writes the image to --out; the target follows the flag or its `=`.
     const outs = cmd.flatMap((arg, i) => !isScreenshotOutFlag(arg) ? [] : arg === '--out' ? [cmd[i + 1]] : [arg.slice('--out='.length)]);
     return outs.every(Boolean) ? outs : null;
+  }
+
+  if (isAppOutCommand(cmd)) {
+    // A skill app's verb writes the file named after --out, or after its `=`.
+    const outs = cmd.flatMap((arg, i) => !isScreenshotOutFlag(arg) ? [] : arg === '--out' ? [cmd[i + 1]] : [arg.slice('--out='.length)]);
+    return outs.every(Boolean) ? outs : null;
+  }
+
+  if (c === 'skill') {
+    // `add` and `remove` change the pins; `new` and `eject` write the skill's folder (and `eject`
+    // the pins); `export` writes its --out. What `import` writes depends on the zip's contents.
+    if (!skillCommandWrites(cmd)) return [];
+    const [sub, name] = rest.filter(a => !a.startsWith('-'));
+    if (sub === 'add' || sub === 'remove') return ['/.skills.json'];
+    if (sub === 'new') return name ? [`/.skills/${name}/`] : null;
+    if (sub === 'eject') return name ? [`/.skills/${name}/`, '/.skills.json'] : null;
+    if (sub === 'export') {
+      const outs = cmd.flatMap((arg, i) => !isScreenshotOutFlag(arg) ? [] : arg === '--out' ? [cmd[i + 1]] : [arg.slice('--out='.length)]);
+      return outs.length > 0 && outs.every(Boolean) ? outs : null;
+    }
+    return null;
   }
 
   if (c === 'style') {

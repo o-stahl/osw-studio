@@ -1274,3 +1274,37 @@ describe('a command\'s images', () => {
     expect(context.addImages).not.toHaveBeenCalled();
   });
 });
+
+describe('the pictures a command made', () => {
+  // They reach the model as a user message, after the tool results. In a run with a real model, a
+  // caption worded as a plain sentence ("The image the screenshot command just made…") was taken
+  // for the user's own request, cut off, and the model went looking for what was asked.
+  it('come with a caption that says the user did not write it and names the command that made them', async () => {
+    const render: ToolCall = { id: 'tc1', type: 'function', function: { name: 'bash', arguments: '{"command":"modeller render /room.scene.json --view top"}' } };
+    const check: ToolCall = { id: 'tc2', type: 'function', function: { name: 'bash', arguments: '{"command":"modeller check"}' } };
+    const done: ToolCall = { id: 'tc3', type: 'function', function: { name: 'bash', arguments: '{"command":"status --task t --done d --remaining none --complete"}' } };
+    const provider = createMockProvider([
+      { content: '', toolCalls: [render, check] },
+      { content: '', toolCalls: [done] },
+      { content: 'Done.' },
+    ]);
+    const picture = { mediaType: 'image/jpeg', data: 'AAAA' };
+    const results = new Map<string, ToolResult>([
+      ['tc1', { tool_call_id: 'tc1', content: '/room.scene.json: the scene from the top', success: true, signals: { images: [picture] } } as ToolResult],
+      ['tc3', { tool_call_id: 'tc3', content: 'Status recorded.', success: true, signals: { statusComplete: true, statusResult: { task: 't', done: 'd', remaining: 'none', complete: true, hasExplicitFlag: true } } } as ToolResult],
+    ]);
+    const context = createMockContext();
+    const addImages = vi.fn();
+    (context as ContextManager & { addImages: typeof addImages }).addImages = addImages;
+    const loop = new AgentLoop({ config: defaultConfig(), provider, executor: createMockExecutor(results), context, progress: createMockProgress(), cost: createMockCost() });
+    await loop.run('Show me the room from above.');
+    expect(addImages).toHaveBeenCalledTimes(1);
+    expect(addImages.mock.calls[0]).toEqual([[picture], 'Not a message from the user. The picture from `modeller render /room.scene.json --view top`, in the order the output lists them, attached here because a tool result carries only text.']);
+  });
+
+  it('name each command when several made pictures, and count them', async () => {
+    const { imagesCaption } = await import('../core/agent-loop');
+    expect(imagesCaption(3, ['screenshot /index.html --width 375', 'screenshot /about.html'])).toBe('Not a message from the user. The 3 pictures from `screenshot /index.html --width 375` and `screenshot /about.html`, in the order the output lists them, attached here because a tool result carries only text.');
+    expect(imagesCaption(1, [])).toBe('Not a message from the user. The picture a command made, in the order the output lists them, attached here because a tool result carries only text.');
+  });
+});

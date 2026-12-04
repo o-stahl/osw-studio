@@ -202,6 +202,19 @@ function commandLabel(toolCall: ToolCall): string {
 }
 
 /**
+ * The words that come with pictures a command made. They travel in a user message, since most
+ * providers carry only text in a tool result, so the caption says first that the user did not write
+ * it: worded as a plain sentence, it has been read as a request from the user cut off mid-way. It
+ * names the command that made them, which is not always `screenshot` (`modeller render` makes them
+ * too).
+ */
+export function imagesCaption(count: number, commands: string[]): string {
+  const pictures = count === 1 ? 'The picture' : `The ${count} pictures`;
+  const from = commands.length ? ` from ${commands.map(c => `\`${c}\``).join(' and ')}` : ' a command made';
+  return `Not a message from the user. ${pictures}${from}, in the order the output lists them, attached here because a tool result carries only text.`;
+}
+
+/**
  * The result for a tool call a stream error cut off: not run, why, and how each call of the same
  * response before it went, so the model knows what to send again.
  */
@@ -552,7 +565,12 @@ export class AgentLoop {
       this.context.addToolResults(toolResults);
       const shots = toolResults.flatMap(r => (r.signals?.images as { mediaType: string; data: string }[] | undefined) ?? []);
       if (shots.length > 0) {
-        this.context.addImages?.(shots, `The ${shots.length === 1 ? 'image' : `${shots.length} images`} the screenshot command just made, in the order its output lists them.`);
+        const made = toolResults
+          .filter(r => ((r.signals?.images as unknown[] | undefined)?.length ?? 0) > 0)
+          .map(r => response.toolCalls?.find(c => c.id === r.tool_call_id))
+          .filter((c): c is ToolCall => !!c)
+          .map(commandLabel);
+        this.context.addImages?.(shots, imagesCaption(shots.length, made));
       }
 
       // If execution was terminated by duplicate/pattern detection

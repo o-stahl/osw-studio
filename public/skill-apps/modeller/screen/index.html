@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modeller</title>
+<link rel="stylesheet" href="./screen.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="canvas" tabindex="0" aria-label="The scene. Drag to turn it, scroll to zoom, drag with the right button or with Shift to move it."></canvas>
+  <div id="views" role="toolbar" aria-label="Look from">
+    <button type="button" data-view="front-right">Front right</button>
+    <button type="button" data-view="front">Front</button>
+    <button type="button" data-view="right">Right</button>
+    <button type="button" data-view="top">Top</button>
+    <button type="button" data-fit>Fit</button>
+  </div>
+  <div id="modes" class="control" role="radiogroup" aria-label="Dragging an object" hidden>
+    <button type="button" role="radio" data-mode="move" aria-checked="true" title="Drag to move; drop on another object to stand it there">Move</button>
+    <button type="button" role="radio" data-mode="turn" aria-checked="false" title="Drag the rings to turn and tilt, or the object sideways to turn; hold Shift for 15° steps">Turn</button>
+    <button type="button" role="radio" data-mode="scale" aria-checked="false" title="Drag up to grow, down to shrink">Scale</button>
+  </div>
+  <p id="notice" role="status" hidden></p>
+</main>
+<aside id="side">
+  <section id="shelf" class="control" aria-labelledby="shelf-text">
+    <div class="shelf-row">
+      <p id="shelf-text">You can move, turn and resize objects here.</p>
+      <button type="button" id="edit-toggle" aria-pressed="false">Edit</button>
+    </div>
+  </section>
+  <section id="problems-section" hidden>
+    <h2 id="problems-title">Does not load</h2>
+    <ul id="problems" aria-labelledby="problems-title"></ul>
+  </section>
+  <section>
+    <h2 id="objects-title" data-drop="ground">Objects</h2>
+    <ul id="objects" aria-labelledby="objects-title"></ul>
+  </section>
+  <section id="editor" class="control" hidden aria-labelledby="editor-title">
+    <h2 id="editor-title">Edit</h2>
+    <form id="fields" autocomplete="off"></form>
+    <div class="row" id="object-actions">
+      <button type="button" id="duplicate">Duplicate</button>
+      <button type="button" id="delete">Delete</button>
+    </div>
+    <div class="row">
+      <span class="label">Add</span>
+      <button type="button" data-add="box">Box</button>
+      <button type="button" data-add="cylinder">Cylinder</button>
+      <button type="button" data-add="sphere">Sphere</button>
+    </div>
+    <p class="hint" id="edit-hint">Drag an object to move it. Drop it on another to stand it there.</p>
+  </section>
+  <section id="detail" hidden>
+    <h2 id="detail-title"></h2>
+    <pre id="detail-lines"></pre>
+  </section>
+  <section class="control" aria-labelledby="export-title">
+    <h2 id="export-title">Download</h2>
+    <div class="row">
+      <span class="label">Model</span>
+      <button type="button" id="export-glb">Scene .glb</button>
+      <button type="button" id="export-stl" disabled>Selected .stl</button>
+    </div>
+    <div class="row">
+      <span class="label">Picture</span>
+      <button type="button" id="picture-scene">Scene .png</button>
+      <button type="button" id="picture-selected" disabled>Selected .png</button>
+    </div>
+    <div class="row picture-options">
+      <select id="picture-view" aria-label="Seen from">
+        <option value="front-right">Front right</option>
+        <option value="front-left">Front left</option>
+        <option value="back-right">Back right</option>
+        <option value="back-left">Back left</option>
+        <option value="front">Front</option>
+        <option value="back">Back</option>
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+        <option value="top">Top</option>
+      </select>
+      <select id="picture-size" aria-label="Size in pixels">
+        <option value="1024x768">1024 × 768</option>
+        <option value="1920x1080">1920 × 1080</option>
+        <option value="2048x2048">2048 × 2048</option>
+      </select>
+    </div>
+  </section>
+</aside>
+<script type="module" src="./screen.js"></script>
+</body>
+</html>

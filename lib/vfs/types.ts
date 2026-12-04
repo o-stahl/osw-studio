@@ -260,6 +260,8 @@ export interface VirtualFile {
     isBuiltIn?: boolean;
     isServerContext?: boolean;
     isReadOnly?: boolean;
+    /** A file of a skill the project pins (`/.skills.json`), shown from the library and never stored: the skill's name. */
+    pinnedSkill?: string;
   };
 }
 

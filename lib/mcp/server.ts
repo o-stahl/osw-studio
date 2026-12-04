@@ -23,7 +23,7 @@ import { appUrl } from '@/lib/web/site-origin';
  */
 const BASH_DESCRIPTION = `Run a command against a project's files, exactly as the OSW Studio agent does.
 
-Commands: cat, head, tail, ls, tree, grep, rg, find, wc, sort, uniq, tr, echo, printf, mkdir, rmdir, touch, mv, cp, rm, sed, ss, style, curl, inspect, screenshot, runtime.
+Commands: cat, head, tail, ls, tree, grep, rg, find, wc, sort, uniq, tr, echo, printf, mkdir, rmdir, touch, mv, cp, rm, sed, ss, style, curl, inspect, screenshot, runtime, skill.
 Pipes, redirects (> file, >> file), heredocs (<< 'EOF'), chaining (&&, ||, ;) and brace expansion are supported.
 
 curl localhost/ renders a page through the project's compiler, which is how to check output without publishing.
@@ -32,6 +32,8 @@ Pages can be read as a browser lays them out (the command has --help):
 - inspect /index.html [element] [--width N] gives the page's elements with their positions in source, and for one element its CSS values and the rule that sets each. It needs an OSW Studio tab open for this account.
 - screenshot /index.html [element] [--width N] [--full] --out <file.png|file.jpg> saves the page, or exactly that element, as an image file in the project. To look at a page yourself, use preview_screenshot.
 - An element is a page and a selector (/index.html ".hero h1"), a position (/index.html:16, the element whose tag starts on line 16), or a marker (@h7x2m4qp, the value of the element's data-osw-id attribute).
+
+Skill apps: a folder /.skills/<name>/ with an app.json adds a command that reads the project's documents of its kind (modeller check, modeller --help); read the folder's SKILL.md first. skill list names the ones OSW Studio ships and skill add <name> adds one. An app's commands, and the check that follows a write to one of its documents, run in an OSW Studio tab open for this account. A picture from one needs --out <file.png>.
 
 Not available here: build, python, python3 and lua need the browser runtime, and sqlite3 needs a deployment selected in the app. Use deployments_sql for a deployment's database. status is the in-app agent's task-completion command and does nothing for an outside client.
 
@@ -112,7 +114,7 @@ const FILES_WRITE_DESCRIPTION = [
   'which `bash` cannot do because every way it writes stores text.',
   'For a file on your disk, use files_upload_url instead: base64 here has to be written out by you, which is slow and costly beyond a few KB.',
   `Up to ${MAX_WRITE_BYTES / 1024 / 1024}MB per call, and the project's own per-type limit still applies.`,
-  'A note in the answer says what the write did to things the user set by hand on that page, when it did anything.',
+  'A note in the answer says what the write did to things the user set by hand on that page, and for a skill app\'s document whether it still loads and what its check found.',
   'Needs projects:write.',
 ].join(' ');
 
@@ -550,10 +552,15 @@ export function createOswMcpServer(principal: McpPrincipal, instance?: { origin?
     const { cheerioMatcher } = await import('@/lib/server-generate/match-elements');
     const { workerLineMatcher } = await import('@/lib/sandbox/search-worker');
     const { requestRender } = await import('@/lib/server-generate/render-requests');
+    const { requestEngineCall } = await import('@/lib/server-generate/engine-requests');
+    const { requestPreview } = await import('@/lib/server-generate/preview-requests');
 
     const counted = countingWrites(adapter);
     const projectVfs = new VirtualFileSystem(counted.adapter);
     await projectVfs.init();
+    // The built-in skills the project pins, shown read-only at /.skills/<name>/ as a tab shows them.
+    const { ensurePinnedMounts } = await import('@/lib/skill-apps/pins');
+    await ensurePinnedMounts(projectVfs, projectId).catch(() => []);
 
     // Each notice makes every open tab pull the whole project and checkpoint it, so one goes out
     // only when something was written since the last.
@@ -582,6 +589,16 @@ export function createOswMcpServer(principal: McpPrincipal, instance?: { origin?
         renderInBrowser: async (job) => {
           await tell();
           return requestRender(principal.userId, job);
+        },
+        // A skill app's engine runs in the tab as well, for its commands and the check after a write.
+        runEngineInBrowser: async (job, onProgress) => {
+          await tell();
+          return requestEngineCall(principal.userId, job, onProgress);
+        },
+        // `preview` shows in the pane of the tab that has the project open.
+        onPreviewRequested: async (show) => {
+          await tell();
+          return requestPreview(principal.userId, projectId, show);
         },
       },
     ));

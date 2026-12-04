@@ -1,0 +1,30 @@
+{
+  "modeller": {
+    "version": "0.1.0",
+    "description": "3D scenes as data. Rooms, furniture and objects placed in *.scene.json files, with a check that finds what floats, sinks, overlaps or stands off an edge.",
+    "files": [
+      "SKILL.md",
+      "app.json",
+      "edit.js",
+      "engine.js",
+      "examples/dining.scene.json",
+      "geometry.js",
+      "jsonc.js",
+      "lib/three.js",
+      "render.js",
+      "scene.js",
+      "screen/index.html",
+      "screen/orbit.js",
+      "screen/screen.css",
+      "screen/screen.js"
+    ]
+  },
+  "skill-authoring": {
+    "version": "0.1.0",
+    "description": "How to write a skill app, a tool you and the person use through a shell command and a document file. Read it before making or changing one.",
+    "files": [
+      "SKILL.md",
+      "jsonc.js"
+    ]
+  }
+}

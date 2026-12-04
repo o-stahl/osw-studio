@@ -42,7 +42,7 @@ import {
   LayoutGrid,
 } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/panel';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tip } from '@/components/ui/tooltip';
 import { cn, logger } from '@/lib/utils';
 import { captureIframeScreenshot } from '@/lib/utils/screenshot';
@@ -55,6 +55,9 @@ import { PalettePanel } from '@/components/semantic-blocks/palette-panel';
 import type { SemanticBlock } from '@/lib/semantic-blocks/types';
 import { useWorkspaceStore } from '@/lib/stores/workspace';
 import { PREVIEW_SANDBOX } from '@/lib/sandbox';
+import { ShownInPreview } from './shown-in-preview';
+import { useAppDocuments } from '@/lib/hooks/use-app-documents';
+import type { PreviewShown } from '@/lib/skill-apps/preview-target';
 
 export { ESCAPE_CSS_IDENT_JS, STRIP_NODE_ID_JS, generateNavigationScript };
 export { generatePlacementScript };
@@ -314,6 +317,11 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
   const resolvedRuntime = runtime ?? FALLBACK_RUNTIME;
 
   const selectorActive = useWorkspaceStore(s => s.focusToolArmed);
+  // An app's document or a picture shown in place of the site. A preview in a dialog shows its own
+  // project's site only.
+  const storeShown = useWorkspaceStore(s => s.previewShown);
+  const shown = standalone ? null : storeShown;
+  const appDocuments = useAppDocuments(projectId);
   const [draggingBlock, setDraggingBlock] = useState<PlacementBlockInfo | null>(null);
   // The block a drop made here is waiting on the frame for. The frame runs the project's scripts, so
   // a `placement-complete` it posts is taken only for this block, and only once.
@@ -622,8 +630,19 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
   // Listen for previewNavigate event (dispatched by AI preview command)
   useEffect(() => {
     const handler = (e: Event) => {
-      const path = (e as CustomEvent).detail?.path;
+      const detail = (e as CustomEvent<{ projectId?: string; path?: string; shown?: PreviewShown | null }>).detail;
+      const path = detail?.path;
       if (!path) return;
+      // A run in a project the person has left: not this pane's to show.
+      if (detail.projectId && detail.projectId !== projectId) return;
+      // A document or a picture takes the pane and leaves the site where it was; a page brings
+      // the site back. A preview in a dialog shows another project and takes no part.
+      if (standalone) {
+        if (detail.shown) return;
+      } else {
+        useWorkspaceStore.getState().setPreviewShown(detail.shown ?? null);
+        if (detail.shown) return;
+      }
 
       if (compiledProjectRef.current) {
         loadPage(path, compiledProjectRef.current);
@@ -633,7 +652,7 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
     };
     window.addEventListener('previewNavigate', handler);
     return () => window.removeEventListener('previewNavigate', handler);
-  }, []);
+  }, [standalone, projectId]);
 
   useEffect(() => {
     return () => {
@@ -1215,16 +1234,31 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [draggingBlock, postMessageToIframe]);
 
+  // An app's document or a picture, in place of the site. It does not wait for the site to compile
+  // and does not need it to: a project may hold nothing but documents.
+  const shownPane = shown ? (
+    <ShownInPreview
+      projectId={projectId}
+      shown={shown}
+      documents={appDocuments}
+      isFullscreen={isFullscreen}
+      onFullscreen={onFullscreen}
+      onExitFullscreen={onClose}
+    />
+  ) : null;
+
   if (loading) {
     return (
       <div ref={attachRoot} className="h-full flex flex-col">
         <Header />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center space-y-2">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto text-primary" />
-            <p className="text-muted-foreground">{t('compiling')}</p>
+        {shownPane ?? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center space-y-2">
+              <RefreshCw className="w-8 h-8 animate-spin mx-auto text-primary" />
+              <p className="text-muted-foreground">{t('compiling')}</p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -1233,18 +1267,55 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
     return (
       <div ref={attachRoot} className="h-full flex flex-col">
         <Header />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center text-destructive space-y-2">
-            <p className="font-medium">{tc('labels.error')}</p>
-            <p className="text-sm mt-2">{error}</p>
-            <Button onClick={handleRefresh} className="mt-4">
-              {tc('actions.tryAgain')}
-            </Button>
+        {shownPane ?? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center text-destructive space-y-2">
+              <p className="font-medium">{tc('labels.error')}</p>
+              <p className="text-sm mt-2">{error}</p>
+              <Button onClick={handleRefresh} className="mt-4">
+                {tc('actions.tryAgain')}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
+
+  // The picker lists the site's pages and, under them, the documents an app can show. A project
+  // with one page and no documents has nothing to pick.
+  const DOCUMENT = 'document:';
+  const showPicker = !!compiledProject && compiledProject.routes.length + appDocuments.length > 1;
+  const handlePick = (value: string) => {
+    if (!value.startsWith(DOCUMENT)) {
+      handleNavigation(value);
+      return;
+    }
+    const picked = appDocuments.find((d) => d.path === value.slice(DOCUMENT.length));
+    if (picked) useWorkspaceStore.getState().setPreviewShown({ kind: 'document', path: picked.path, folder: picked.folder });
+  };
+  const pickerItems = compiledProject ? (
+    <>
+      {appDocuments.length > 0 ? (
+        <SelectGroup>
+          <SelectLabel>{t('pages')}</SelectLabel>
+          {compiledProject.routes.map(route => (
+            <SelectItem key={route.path} value={route.path}>{route.title || route.path}</SelectItem>
+          ))}
+        </SelectGroup>
+      ) : compiledProject.routes.map(route => (
+        <SelectItem key={route.path} value={route.path}>{route.title || route.path}</SelectItem>
+      ))}
+      {appDocuments.length > 0 && (
+        <SelectGroup>
+          <SelectLabel>{t('documents')}</SelectLabel>
+          {appDocuments.map(d => (
+            <SelectItem key={d.path} value={`${DOCUMENT}${d.path}`}>{d.path}</SelectItem>
+          ))}
+        </SelectGroup>
+      )}
+    </>
+  ) : null;
 
   // The navigation and tool buttons, the same in the phone row and the desktop one.
   const selectTip = selectorActive ? tsx('cancelSelectionLong') : hasFocusTarget ? t('replaceFocused') : tw('selectElement');
@@ -1343,6 +1414,10 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
   return (
     <div ref={attachRoot} className="h-full flex flex-col">
       <Header />
+      {shownPane}
+      {/* The site stays mounted under a document or a picture, so coming back finds the page, its
+          scroll and its history as they were. */}
+      <div className={shown ? 'hidden' : 'contents'}>
       {/* Mobile Layout - Single row with navigation and page selector. Shown in quick edit too,
           where the preview shares the screen with the Inspector and this is the only way to
           drive it. */}
@@ -1352,20 +1427,14 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
         </div>
 
         {/* Page selector takes remaining space */}
-        {compiledProject && compiledProject.routes.length > 1 && (
-          <Select value={activePath} onValueChange={handleNavigation}>
+        {showPicker && compiledProject && (
+          <Select value={activePath} onValueChange={handlePick}>
             <Tip label={t('tips.page')} side="bottom" wrap wrapClassName="flex flex-1 min-w-0 max-w-full">
               <SelectTrigger className="flex-1 h-8 min-w-0 max-w-full" aria-label={t('tips.page')}>
                 <SelectValue className="truncate" />
               </SelectTrigger>
             </Tip>
-            <SelectContent>
-              {compiledProject.routes.map(route => (
-                <SelectItem key={route.path} value={route.path}>
-                  {route.title || route.path}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            <SelectContent>{pickerItems}</SelectContent>
           </Select>
         )}
       </div>
@@ -1380,20 +1449,14 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
           {activePath}
         </div>
 
-        {compiledProject && compiledProject.routes.length > 1 && (
-          <Select value={activePath} onValueChange={handleNavigation}>
+        {showPicker && compiledProject && (
+          <Select value={activePath} onValueChange={handlePick}>
             <Tip label={t('tips.page')} side="bottom" wrap>
               <SelectTrigger className="w-[200px] h-8" aria-label={t('tips.page')}>
                 <SelectValue />
               </SelectTrigger>
             </Tip>
-            <SelectContent>
-              {compiledProject.routes.map(route => (
-                <SelectItem key={route.path} value={route.path}>
-                  {route.title || route.path}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            <SelectContent>{pickerItems}</SelectContent>
           </Select>
         )}
 
@@ -1532,6 +1595,7 @@ const MultipagePreviewComponent = forwardRef<MultipagePreviewHandle, MultipagePr
             style={draggingBlock ? { pointerEvents: 'none' } : undefined}
           />
         </div>
+      </div>
       </div>
     </div>
   );

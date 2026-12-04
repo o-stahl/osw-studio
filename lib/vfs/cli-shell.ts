@@ -316,6 +316,12 @@ async function vfsShellExecuteSingle(
       return await handler({ vfs, projectId, args, stdin, ctx, redirect });
     }
 
+    // A skill app's command: a skill folder in the project whose app.json names it. Looking it up
+    // must not change what an unknown command says when the lookup itself fails.
+    const { appForCommand, runAppCommand } = await import('@/lib/skill-apps/command');
+    const app = await appForCommand(vfs, projectId, program).catch(() => null);
+    if (app) return await runAppCommand({ vfs, projectId, args, stdin, ctx, redirect }, app);
+
     // A loop splits on `;` into several unknown commands, so one `for` line came back as three
     // `command not found` blocks carrying three copies of the command list: about 9KB that never
     // says the construct is unsupported.

@@ -1,6 +1,6 @@
 import type { ShellEnv, ShellResult } from '../types';
 import type { InspectNode, InspectReport, InspectStyle } from '@/lib/canvas/render-types';
-import { asGiven, parseRenderArgs, render, resolveTarget, sourceRefs } from './render-shared';
+import { asGiven, documentInstead, parseRenderArgs, render, resolveTarget, sourceRefs } from './render-shared';
 import { applyRedirectGuarded } from '../runtime';
 
 const USAGE = `Usage: inspect <page> [element] [--width N] [--depth D]
@@ -131,6 +131,9 @@ export async function inspectCommand(env: ShellEnv): Promise<ShellResult> {
   if (env.args.includes('-h') || env.args.includes('--help')) return { stdout: USAGE, stderr: '', exitCode: 0 };
   const parsed = parseRenderArgs('inspect', env.args, { depth: true });
   if (typeof parsed === 'string') return fail(parsed, 2);
+  // An app's document is not a page: the reply names the app's command that prints it.
+  const instead = await documentInstead(env, 'inspect', parsed.page);
+  if (instead) return fail(instead);
   const target = await resolveTarget(env, parsed.target);
   if (!target.ok) return fail(target.error);
   const result = await render(env, {

@@ -1,7 +1,7 @@
 import type { ShellEnv, ShellResult } from '../types';
 import { isScreenshotOutFlag } from '@/lib/vfs/shell-commands';
 import { normalizePath, writeBase64File } from '../runtime';
-import { asGiven, parseRenderArgs, render, resolveTarget } from './render-shared';
+import { asGiven, documentInstead, parseRenderArgs, render, resolveTarget } from './render-shared';
 
 const USAGE = `Usage: screenshot <page> [element] [--width N] [--full] [--out <file.png|file.jpg>]
   Shows you a page as a visitor sees it (its scripts run), at N px wide (1440 by default).
@@ -44,6 +44,11 @@ export async function screenshotCommand(env: ShellEnv): Promise<ShellResult> {
   const save = out ? SAVE_TYPES[out.split('.').pop()!.toLowerCase()] : undefined;
   if (out && !save) return fail(`--out saves PNG or JPEG: give the file a .png or .jpg name, not ${out}`, 2);
 
+  // An app's document is not a page: the reply names the app's command that makes a picture of it.
+  const parsed = parseRenderArgs('screenshot', taken.args, { full: true });
+  const instead = typeof parsed === 'string' ? null : await documentInstead(env, 'screenshot', parsed.page);
+  if (instead) return fail(instead);
+
   // Saving to a file needs no model that reads images; looking does.
   if (!out && !env.ctx?.onImages) {
     // A shell that hands its renders to an open tab and carries no images is the MCP `bash` tool,
@@ -53,7 +58,6 @@ export async function screenshotCommand(env: ShellEnv): Promise<ShellResult> {
       : 'this shell cannot pass images on. To read the rendered page as text, use inspect.');
   }
   if (!out && env.ctx?.imageInput === false) return fail('the model doing this task does not read images. Use inspect to read the rendered page instead.');
-  const parsed = parseRenderArgs('screenshot', taken.args, { full: true });
   if (typeof parsed === 'string') return fail(parsed, 2);
   if (parsed.full && parsed.target) return fail('--full shows the whole page. For one element, leave --full out: an element is always shown whole', 2);
   const target = await resolveTarget(env, parsed.target);

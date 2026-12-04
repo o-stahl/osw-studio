@@ -151,6 +151,11 @@ vi.mock('../system-prompt', () => ({
   buildCompactionPrompt: () => 'COMPACT',
 }));
 
+vi.mock('@/lib/skill-apps/write-guard', () => ({
+  appDocumentsAtEnd: vi.fn(async () => null),
+  newAppRun: () => ({ written: new Set(), reminded: false }),
+}));
+
 vi.mock('../skill-evaluator', () => ({
   evaluateRelevantSkills: vi.fn(async () => ({ skillIds: [] })),
 }));
@@ -697,6 +702,14 @@ describe('the run result and its checkpoint', () => {
     }));
   });
 
+  it('names the checkpoint after the person\'s own words, not the context put ahead of them', async () => {
+    const sent = 'Since your last turn the user edited /a.scene.json in the modeller screen: moved mug.\n\nPut it back';
+    await new MultiAgentOrchestrator('test-p1').execute(sent, { displayPrompt: 'Put it back' });
+    expect(checkpointManager.createCheckpoint).toHaveBeenCalledWith('test-p1', 'After: Put it back', expect.objectContaining({
+      label: { key: 'afterPrompt', values: { prompt: 'Put it back' } },
+    }));
+  });
+
   it('counts tools, turns and provider errors per run, not across runs of one instance', async () => {
     const o = new MultiAgentOrchestrator('test-p1', 'orchestrator', () => {}, { assignment: assign('osws/agent', 'osws') });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -721,5 +734,36 @@ describe('the run result and its checkpoint', () => {
     expect(checkpointManager.createCheckpoint).toHaveBeenCalledWith('test-p1', 'After failure: build a site', expect.objectContaining({
       label: { key: 'afterFailure', values: { prompt: 'build a site' } },
     }));
+  });
+});
+
+describe('skill apps on a server run', () => {
+  it("hands the run's way to an open tab to the commands and to the reminder at the end", async () => {
+    const { appDocumentsAtEnd } = await import('@/lib/skill-apps/write-guard');
+    const runEngineInBrowser = vi.fn();
+    let gate: (() => Promise<string | null>) | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    h.loopBehavior.run = async (deps: any) => {
+      gate = deps.config.completionGate;
+      return { ...h.okResult };
+    };
+    await new MultiAgentOrchestrator('test-p1', 'orchestrator', () => {}, { serverContext: serverContext({ runEngineInBrowser }) }).execute('build');
+    expect(h.executorConfigs[0].runEngineInBrowser).toBe(runEngineInBrowser);
+    await gate!();
+    expect(appDocumentsAtEnd).toHaveBeenCalledWith(expect.anything(), 'test-p1', expect.anything(), runEngineInBrowser);
+  });
+
+  it("hands the run's way to the tab's preview pane to the commands", async () => {
+    const onPreviewRequested = vi.fn();
+    await new MultiAgentOrchestrator('test-p1', 'orchestrator', () => {}, { serverContext: serverContext({ onPreviewRequested }) }).execute('build');
+    expect(h.executorConfigs[0].onPreviewRequested).toBe(onPreviewRequested);
+  });
+
+  // The context lists the project's app documents, which it can only find knowing the project.
+  it('builds the project context for the run\'s own project', async () => {
+    const { buildProjectContext } = await import('../system-prompt');
+    vi.mocked(buildProjectContext).mockClear();
+    await new MultiAgentOrchestrator('test-p1').execute('build');
+    expect(vi.mocked(buildProjectContext).mock.calls[0][2]).toBe('test-p1');
   });
 });

@@ -33,6 +33,25 @@ describe('layout slice', () => {
     store = createLayoutStore();
   });
 
+  it('holds what the preview pane shows in place of the site, and lets go of it with the project', () => {
+    expect(store.getState().previewShown).toBeNull();
+    const scene = { kind: 'document' as const, path: '/a.scene.json', folder: '/.skills/modeller/' };
+    store.getState().setPreviewShown(scene);
+    const held = store.getState().previewShown;
+    expect(held).toEqual(scene);
+    // The same thing asked for again is not a change: the two mounted previews both ask.
+    const seen = vi.fn();
+    const stop = store.subscribe(seen);
+    store.getState().setPreviewShown({ ...scene });
+    expect(seen).not.toHaveBeenCalled();
+    expect(store.getState().previewShown).toBe(held);
+    store.getState().setPreviewShown({ kind: 'image', path: '/a.png' });
+    expect(seen).toHaveBeenCalledTimes(1);
+    stop();
+    store.getState().resetLayout();
+    expect(store.getState().previewShown).toBeNull();
+  });
+
   it('starts with default panel visibility', () => {
     const s = store.getState();
     expect(s.showChat).toBe(true);

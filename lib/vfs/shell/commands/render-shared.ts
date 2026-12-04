@@ -1,6 +1,7 @@
 import type { ShellEnv } from '../types';
 import type { VirtualFileSystem } from '@/lib/vfs';
 import { asText } from '@/lib/vfs/as-text';
+import { normalizePath } from '../paths';
 import { parseSrc, sourceRef } from '@/lib/direct-edit/resolution';
 import type { RenderJob, RenderResult } from '@/lib/canvas/render-types';
 import { frameTarget, parseElementTarget } from '@/lib/direct-edit/targets';
@@ -53,6 +54,25 @@ export function parseRenderArgs(command: string, args: readonly string[], allow:
   }
   const page = words[0].startsWith('/') ? words[0] : `/${words[0]}`;
   return { page, target: words[1], width, depth, full };
+}
+
+/**
+ * `screenshot` and `inspect` read pages. Given an app's document, they answer with the app's own
+ * command for the same thing, so the wrong word still leads to the right one. Null for a page.
+ */
+export async function documentInstead(env: ShellEnv, command: 'screenshot' | 'inspect', page: string): Promise<string | null> {
+  if (!/\.[a-z0-9]+$/i.test(page) || /\.html?$/i.test(page)) return null;
+  const path = normalizePath(page);
+  if (!path) return null;
+  const { listProjectApps, owns } = await import('@/lib/skill-apps/registry');
+  const { apps } = await listProjectApps(env.vfs, env.projectId);
+  const app = apps.find((a) => owns(a, path));
+  if (!app) return null;
+  const name = app.manifest.command;
+  const verb = command === 'screenshot' ? 'render' : 'show';
+  return app.manifest.verbs[verb]
+    ? `${path} is a ${name} document, not a page. \`${name} ${verb} ${path}\` ${command === 'screenshot' ? 'makes a picture of it' : 'prints it in outline'}.`
+    : `${path} is a ${name} document, not a page. \`${name} --help\` lists what ${name} does with it.`;
 }
 
 /** The element argument as the frame is asked for it (see `frameTarget`), or what is wrong with it. */

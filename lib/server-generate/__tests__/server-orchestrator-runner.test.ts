@@ -30,6 +30,10 @@ vi.mock('@/lib/vfs', () => ({
   registerContextVFSProvider: vi.fn(),
 }));
 
+vi.mock('@/lib/skill-apps/pins', () => ({ ensurePinnedMounts: vi.fn().mockResolvedValue([]) }));
+vi.mock('../engine-requests', () => ({ requestEngineCall: vi.fn() }));
+vi.mock('../preview-requests', () => ({ requestPreview: vi.fn() }));
+
 function createMockVFS(): VirtualFileSystem {
   return {
     createFile: vi.fn(),
@@ -279,6 +283,48 @@ describe('runServerGeneration', () => {
     expect(request).toMatchObject({ prompt: 'a lighthouse', aspectRatio: '16:9' });
     settleImageRequest(tm.getTask(taskId)!, request.requestId, { base64: 'iVBOR', mimeType: 'image/png' });
     await expect(answer).resolves.toEqual({ base64: 'iVBOR', mimeType: 'image/png' });
+  });
+
+  // A skill app's engine runs in a tab, like a render, on the files the tab has: what the run wrote
+  // so far goes to it first. The pinned skills are shown to the run as a tab shows them.
+  it('shows the pinned skills and runs app engines in the browser, after the files written so far', async () => {
+    const { ensurePinnedMounts } = await import('@/lib/skill-apps/pins');
+    const { requestEngineCall } = await import('../engine-requests');
+    const taskId = tm.createTask('proj-1', 'sess-1', 'sk-test');
+    await runServerGeneration(taskId, makeRequest(), makeDeps());
+    expect(ensurePinnedMounts).toHaveBeenCalledWith(mockVFS, 'proj-1');
+
+    const { serverContext } = vi.mocked(MultiAgentOrchestrator).mock.calls[0][3] as { serverContext: ServerOrchestratorContext };
+    let flushedFirst: unknown = null;
+    vi.mocked(requestEngineCall).mockImplementation(async () => {
+      flushedFirst = bus.getBuffer(taskId).find((e) => e.event === 'files_changed')?.data.paths;
+      return { ok: true, value: [], reads: [] };
+    });
+    await mockVFS.createFile('proj-1', '/room.scene.json', '{}');
+    const job = { projectId: 'proj-1', folder: '/.skills/modeller/', fn: 'validate' as const, args: [], limitMs: 5000 };
+    const onProgress = vi.fn();
+    await expect(serverContext.runEngineInBrowser!(job, onProgress)).resolves.toEqual({ ok: true, value: [], reads: [] });
+    expect(requestEngineCall).toHaveBeenCalledWith('sess-1', job, onProgress);
+    expect(flushedFirst).toEqual(['/room.scene.json']);
+  });
+
+  // The preview pane is in the tab as well: what `preview` asks it to show may have just been written.
+  it("asks the tab to show a preview for the run's project, after the files written so far", async () => {
+    const { requestPreview } = await import('../preview-requests');
+    const taskId = tm.createTask('proj-1', 'sess-1', 'sk-test');
+    await runServerGeneration(taskId, makeRequest(), makeDeps());
+
+    const { serverContext } = vi.mocked(MultiAgentOrchestrator).mock.calls[0][3] as { serverContext: ServerOrchestratorContext };
+    let flushedFirst: unknown = null;
+    vi.mocked(requestPreview).mockImplementation(async () => {
+      flushedFirst = bus.getBuffer(taskId).find((e) => e.event === 'files_changed')?.data.paths;
+      return true;
+    });
+    await mockVFS.createFile('proj-1', '/about.html', '<p>about</p>');
+    const show = { kind: 'page' as const, path: '/about.html' };
+    await expect(serverContext.onPreviewRequested!(show)).resolves.toBe(true);
+    expect(requestPreview).toHaveBeenCalledWith('sess-1', 'proj-1', show);
+    expect(flushedFirst).toEqual(['/about.html']);
   });
 
   it("sends the run's model requests to this server as the run's own user", async () => {

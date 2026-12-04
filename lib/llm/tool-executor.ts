@@ -49,10 +49,16 @@ export interface OswsToolExecutorConfig {
   matchLines?: LineMatcher;
   /** Renders a page in an open browser tab (server runs). */
   renderInBrowser?: (job: RenderJob) => Promise<RenderResult>;
+  /** Runs a skill app's engine call in an open browser tab (server runs). */
+  runEngineInBrowser?: import('@/lib/skill-apps/engines').RunEngineInBrowser;
+  /** Shows something in the preview pane of an open browser tab (server runs). */
+  onPreviewRequested?: (show: import('@/lib/skill-apps/preview-target').PreviewRequest) => boolean | Promise<boolean>;
   /** Whether the model reads images, for `screenshot`. */
   imageInput?: boolean;
   /** Placeholders the conversation asked to have built; the write guard does not report their going. */
   expectedPlaceholders?: ReadonlySet<string>;
+  /** The run's dealings with app documents (`lib/skill-apps/write-guard.ts`). */
+  appRun?: import('@/lib/skill-apps/write-guard').AppRun;
 }
 
 export class OswsToolExecutor implements ToolExecutor {
@@ -143,8 +149,11 @@ export class OswsToolExecutor implements ToolExecutor {
       matchElements: this.config.matchElements,
       matchLines: this.config.matchLines,
       renderInBrowser: this.config.renderInBrowser,
+      runEngineInBrowser: this.config.runEngineInBrowser,
+      onPreviewRequested: this.config.onPreviewRequested,
       imageInput: this.config.imageInput,
       expectedPlaceholders: this.config.expectedPlaceholders,
+      appRun: this.config.appRun,
       onImages: (shots) => { images = [...images, ...shots]; },
     };
 

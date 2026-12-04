@@ -60,6 +60,7 @@ export const GATE_COMMANDS: GateCommand[] = [
   { command: 'inspect', label: 'inspect', keys: ['inspect'] },
   { command: 'screenshot', label: 'screenshot', keys: ['screenshot'] },
   { command: 'runtime', label: 'runtime', keys: ['runtime'] },
+  { command: 'skill', label: 'skill', keys: ['skill'] },
   { command: 'sleep', label: 'sleep', keys: ['sleep'] },
   { command: 'ask', label: 'ask (prompt the user)', keys: ['ask'] },
   { command: 'generate-image', label: 'generate-image', keys: ['generate-image'] },

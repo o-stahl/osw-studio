@@ -196,7 +196,9 @@ export class VirtualServer {
     // Register partials before processing
     await this.registerPartials();
 
-    let files = await this.vfs.listDirectory(this.projectId, '/');
+    // A skill folder in the project (`/.skills/<name>/`) is an app's code and documentation, not a
+    // page or asset of the site; its HTML would otherwise be compiled as pages.
+    let files = (await this.vfs.listDirectory(this.projectId, '/')).filter((f) => !f.path.startsWith('/.skills/'));
     files = await this.runBundleStep(files);
 
     const oldBlobUrls = new Map(this.blobUrls);

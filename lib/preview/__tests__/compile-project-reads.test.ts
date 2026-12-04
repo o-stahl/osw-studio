@@ -99,3 +99,30 @@ describe('compileProject project reads', () => {
     expect(String(page?.content)).toContain('href="/page-0.html"');
   });
 });
+
+/**
+ * A skill kept in the project (`/.skills/<name>/`) is an app's code and documentation: its HTML is
+ * not one of the site's pages, so the preview neither compiles it nor routes to it.
+ */
+describe('compileProject and skill folders', () => {
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory();
+    vi.resetModules();
+  });
+
+  it('leaves the files of a skill folder out of the compiled site and its routes', async () => {
+    const { vfs } = await import('@/lib/vfs');
+    const { VirtualServer } = await import('../virtual-server');
+    await vfs.init();
+    const project = await vfs.createProject('Skills', 'fixture');
+    await vfs.createFile(project.id, '/index.html', '<html><body>Site</body></html>', { silent: true });
+    await vfs.createFile(project.id, '/.skills/modeller/screen.html', '<html><body>Screen</body></html>', { silent: true });
+    await vfs.createFile(project.id, '/.skills/modeller/engine.js', 'export function check() {}', { silent: true });
+
+    const compiled = await new VirtualServer(vfs as never, project.id, { runtime: 'static' }).compileProject();
+
+    expect(compiled.files.map((f) => f.path)).toEqual(['/index.html']);
+    expect(JSON.stringify(compiled.routes)).not.toContain('/.skills/');
+    expect([...compiled.blobUrls.keys()]).toEqual(['/index.html']);
+  });
+});

@@ -23,7 +23,7 @@ Skills are markdown documents that teach the AI how you want things done:
 
 **Skills are NOT:**
 - Project templates (see [Templates](?doc=templates))
-- Executable code
+- Executable code (a skill app is the exception, see [Skill Apps](#skill-apps))
 - Data storage
 - Replacement for good prompts
 
@@ -143,6 +143,33 @@ These skills guide the AI when working with a published deployment's backend:
 - **Secrets** - Managing API keys and sensitive configuration
 
 **When to use**: When a deployment is selected and you're building or extending backend features.
+
+---
+
+## Skill Apps
+
+A skill app is a skill with code: it gives the AI a command for one kind of document and gives you a screen to see and edit that document in. The first one is the **modeller**, for 3D scenes kept as `*.scene.json` files.
+
+### Using the modeller
+
+Ask the AI for a 3D scene ("a dining table with four chairs"). It can add the modeller to the project with `skill add modeller`, or you can ask it to. It writes the scene file and checks it with `modeller check`, which finds things like overlapping or floating objects. `modeller render` gives it a picture and `modeller export` writes a `.glb` or `.stl` model into the project.
+
+To see a scene, open it from the page picker in the Live Preview, or ask the AI to show it. The screen shows the scene to turn around, with its objects beside it.
+
+- **Edit** lets you move, turn and scale objects with the handles or the fields, add, duplicate, rename and delete them, and drag one onto another to stand it there. Each change is saved to the file as you make it; **Done** ends editing.
+- **Undo and Redo** in the preview strip, or Cmd/Ctrl+Z, step through your edits in the screen.
+- **Download** gives you the scene as `.glb`, the selected object as `.stl`, or a `.png` picture from a view and size you choose. Nothing is added to the project.
+- **Selecting** an object tells the AI which one you mean, so "make this one green" works.
+
+Your next message tells the AI what you changed in the screen, so it works from the file as it is now. While the AI is working, the screen's controls are hidden.
+
+### Skill folders
+
+A skill app lives in a folder, `/.skills/<name>/`. A built-in one the project uses is listed in `/.skills.json` and shown read-only from OSW Studio. To change one for a project, ask the AI to run `skill eject <name>`, which copies it into the project as ordinary files. A folder in `/.skills/` is stored, checkpointed and synced like the rest of the project, and is never part of the published site.
+
+The AI manages them with the `skill` command: `skill list`, `skill add`, `skill remove`, `skill eject`, `skill new` (start a new app of your own), and `skill export` / `skill import` to carry one to another project as a zip.
+
+**In Server Mode and over MCP**, an app's commands run in an OSW Studio tab open on the same account, so keep one open while the AI works with an app.
 
 ---
 

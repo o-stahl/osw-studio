@@ -152,6 +152,13 @@ async function runTask(task: ServerTask, request: StartGenerationRequest, deps: 
     await endAfterError(error);
     return;
   }
+  // The built-in skills the project pins, shown read-only at /.skills/<name>/ as a tab shows them.
+  try {
+    const { ensurePinnedMounts } = await import('@/lib/skill-apps/pins');
+    await ensurePinnedMounts(serverVFS, request.projectId);
+  } catch {
+    // The run goes on without them; `skill list` says what is wrong.
+  }
 
   const serverContext: ServerOrchestratorContext = {
     apiBaseUrl,
@@ -175,6 +182,18 @@ async function runTask(task: ServerTask, request: StartGenerationRequest, deps: 
       flushDirtyPaths();
       const { requestRender } = await import('./render-requests');
       return requestRender(task.sessionId, job);
+    },
+    // An app's engine runs in the tab too, on the files it has, so the same goes for it.
+    runEngineInBrowser: async (job, onProgress) => {
+      flushDirtyPaths();
+      const { requestEngineCall } = await import('./engine-requests');
+      return requestEngineCall(task.sessionId, job, onProgress);
+    },
+    // The preview pane is the tab's as well: what `preview` shows there may have just been written.
+    onPreviewRequested: async (show) => {
+      flushDirtyPaths();
+      const { requestPreview } = await import('./preview-requests');
+      return requestPreview(task.sessionId, request.projectId, show);
     },
   };
 

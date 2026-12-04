@@ -1,4 +1,5 @@
 import { StateCreator } from 'zustand';
+import type { PreviewShown } from '@/lib/skill-apps/preview-target';
 import {
   activatePanel as activateInLayout,
   addTabBehind,
@@ -131,6 +132,11 @@ export interface LayoutSlice {
    */
   focusToolArmed: boolean;
   /**
+   * What the preview pane shows in place of the site: an app's document in its screen, or a
+   * picture. Null: the site. Set by the `preview` command and the pane's own picker.
+   */
+  previewShown: PreviewShown | null;
+  /**
    * Hint for the crosshair tint while hovering the Select element button.
    * Cleared on press, unmount, and leave.
    */
@@ -179,6 +185,7 @@ export interface LayoutSlice {
   setPaletteOpen: (v: boolean) => void;
   setMobileOverflowOpen: (v: boolean) => void;
   setFocusToolArmed: (armed: boolean) => void;
+  setPreviewShown: (shown: PreviewShown | null) => void;
   setFocusToolHinted: (hinted: boolean) => void;
   /**
    * Loads the saved layout for a project being opened. `canvas` says whether its runtime can show
@@ -433,6 +440,7 @@ export const createLayoutSlice: StateCreator<LayoutSlice> = (set, get) => {
     placedBlocks: [],
     paletteOpen: false,
     focusToolArmed: false,
+    previewShown: null,
     focusToolHinted: false,
 
     togglePanel: (panel) => {
@@ -568,6 +576,7 @@ export const createLayoutSlice: StateCreator<LayoutSlice> = (set, get) => {
     setPaletteOpen: (v) => set({ paletteOpen: v }),
     setMobileOverflowOpen: (v) => set({ mobileOverflowOpen: v }),
     setFocusToolArmed: (armed) => set({ focusToolArmed: armed }),
+    setPreviewShown: (shown) => set((s) => (JSON.stringify(s.previewShown) === JSON.stringify(shown) ? s : { previewShown: shown })),
     setFocusToolHinted: (hinted) => set({ focusToolHinted: hinted }),
 
     initLayout: (opts = {}) => {
@@ -615,6 +624,7 @@ export const createLayoutSlice: StateCreator<LayoutSlice> = (set, get) => {
         fullscreenPreview: false,
         paletteOpen: false,
         focusToolArmed: false,
+        previewShown: null,
         focusToolHinted: false,
       });
     },

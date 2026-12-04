@@ -1,4 +1,5 @@
 import { skillsService } from '@/lib/vfs/skills';
+import { logger } from '@/lib/utils';
 import type { AgentType } from './agent';
 import { SETUP_SYSTEM_PROMPT } from '@/lib/describe/setup-prompt';
 import { INTERVIEW_SYSTEM_PROMPT } from '@/lib/interview/prompt';
@@ -291,7 +292,9 @@ function buildServerContextSection(serverContext: ServerContextMetadata): string
  */
 export async function buildProjectContext(
   fileTree?: string,
-  serverContext?: ServerContextMetadata | null
+  serverContext?: ServerContextMetadata | null,
+  /** The project, so its apps (skill folders with an app.json) can be listed. */
+  projectId?: string,
 ): Promise<string> {
   let context = '';
 
@@ -348,7 +351,61 @@ export async function buildProjectContext(
     context += `To use: cat /.skills/<skill-name>.md\n`;
   }
 
+  if (projectId) context += await appsSection(projectId);
+
   return context;
+}
+
+/**
+ * The project's skill folders: one line for each app, with the command that runs it; one for each
+ * skill that is instructions only; and one in all for the built-in skills not added yet.
+ */
+async function appsSection(projectId: string): Promise<string> {
+  try {
+    const { getActiveVFS } = await import('@/lib/vfs');
+    const { descriptionOf, listProjectApps, skillPaths } = await import('@/lib/skill-apps/registry');
+    const vfs = getActiveVFS();
+    const { apps } = await listProjectApps(vfs, projectId);
+    const appFolders = new Set(apps.map((a) => a.folder));
+    const guides = (await skillPaths(vfs, projectId))
+      .filter((p) => /^\/\.skills\/[^/]+\/SKILL\.md$/.test(p) && !appFolders.has(p.slice(0, -'SKILL.md'.length)))
+      .sort();
+
+    let out = '';
+    if (apps.length > 0) {
+      out += `\nApps in this project. Each is a shell command; read its SKILL.md before working on its documents:\n`;
+      for (const app of apps) {
+        const { command, documents } = app.manifest;
+        out += `- ${command} (${documents.join(', ')})${app.description ? `: ${app.description}` : ''} Read ${app.folder}SKILL.md; \`${command} --help\` lists its commands.\n`;
+      }
+    }
+    if (guides.length > 0) {
+      out += `\nSkills in this project (read before starting related work):\n`;
+      for (const path of guides) {
+        let description = '';
+        try {
+          const content = (await vfs.readFile(projectId, path)).content;
+          description = typeof content === 'string' ? descriptionOf(content) : '';
+        } catch {
+          // Listed without a description.
+        }
+        out += `- ${path}${description ? `: ${description}` : ''}\n`;
+      }
+    }
+
+    const inProject = new Set([...appFolders, ...guides.map((p) => p.slice(0, -'SKILL.md'.length))].map((f) => f.split('/')[2]));
+    try {
+      const { libraryIndex } = await import('@/lib/skill-apps/library');
+      const more = [...(await libraryIndex()).keys()].filter((n) => !inProject.has(n));
+      if (more.length > 0) out += `\nMore skills ship with OSW Studio (${more.join(', ')}); \`skill list\` describes them and \`skill add <name>\` adds one to this project.\n`;
+    } catch {
+      // No library to point at.
+    }
+    return out;
+  } catch (error) {
+    logger.warn('[SystemPrompt] Could not list the project\'s skill apps', error);
+    return '';
+  }
 }
 
 /**

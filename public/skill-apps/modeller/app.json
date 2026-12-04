@@ -1,0 +1,34 @@
+{
+  "name": "modeller",
+  "version": "0.1.0",
+  "command": "modeller",
+  "documents": [
+    "**/*.scene.json"
+  ],
+  "engine": "engine.js",
+  "imports": {
+    "three": "lib/three.js"
+  },
+  "screen": "screen/index.html",
+  "verbs": {
+    "check": {
+      "summary": "What is wrong: floating, sunk, overlapping, off an edge, parts apart",
+      "example": "modeller check /dining.scene.json"
+    },
+    "show": {
+      "summary": "The scene in outline, or one object in detail",
+      "example": "modeller show /dining.scene.json table"
+    },
+    "render": {
+      "summary": "A picture of the scene or of one object, to look at or with --out to save. --view front-right (default), front-left, back-right, back-left, front, back, left, right, top. --width, --height in pixels",
+      "example": "modeller render /dining.scene.json --view top",
+      "out": "optional"
+    },
+    "export": {
+      "summary": "The scene or one object as a file: --out <file.glb> for glTF (metres, materials), --out <file.stl> for printing (millimetres, z up)",
+      "example": "modeller export /dining.scene.json table --out /models/table.stl",
+      "out": "required",
+      "limit": 120
+    }
+  }
+}

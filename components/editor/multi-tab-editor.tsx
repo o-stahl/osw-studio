@@ -619,7 +619,9 @@ export function MultiTabEditor({ projectId, runtime, onClose }: MultiTabEditorPr
                         automaticLayout: true,
                         tabSize: 2,
                         wordWrap: 'on',
-                        wrappingIndent: 'indent'
+                        wrappingIndent: 'indent',
+                        readOnly: Boolean(activeFile.file.metadata?.pinnedSkill),
+                        readOnlyMessage: { value: t('pinnedSkill') },
                       }}
                     />
                   </EditorErrorBoundary>

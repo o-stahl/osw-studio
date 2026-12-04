@@ -28,7 +28,7 @@ interface CheckpointFileContent {
  * the English beside it: older checkpoints have only that, and it is what logs and the agent see.
  */
 export interface CheckpointLabel {
-  key: 'projectOpened' | 'preGeneration' | 'afterServerGeneration' | 'preSyncPull' | 'beforeImport' | 'manualSave' | 'afterPrompt' | 'afterFailure' | 'afterConnector' | 'afterConnectorUnnamed';
+  key: 'projectOpened' | 'preGeneration' | 'afterServerGeneration' | 'preSyncPull' | 'beforeImport' | 'manualSave' | 'afterPrompt' | 'afterFailure' | 'afterConnector' | 'afterConnectorUnnamed' | 'beforeScreenEdits';
   values?: Record<string, string>;
 }
 

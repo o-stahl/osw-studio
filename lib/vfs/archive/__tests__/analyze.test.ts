@@ -1104,10 +1104,11 @@ describe('analyzeImport', () => {
   // --- Cross-boundary fixes ---
 
   it('drops an entry in a transient namespace the archive format does not define', async () => {
-    // isTransientPath covers /.server/ AND /.skills/, but only /.server/ is part of the archive
-    // format. A /.skills/ file routed into plan.files.added is written to the adapter by apply,
-    // and readFile then short-circuits on the prefix and throws for a file the explorer lists —
-    // permanently, and it survives into every later export.
+    // isTransientPath covers /.server/ AND the files at the top of /.skills/, but only /.server/ is
+    // part of the archive format. Such a /.skills/ file routed into plan.files.added is written to
+    // the adapter by apply, and readFile then short-circuits on the prefix and throws for a file the
+    // explorer lists — permanently, and it survives into every later export. A folder under
+    // /.skills/ is a skill kept in the project: ordinary files, which a backup carries.
     const project = await vfs.createProject('TransientNamespace', 'test');
 
     const plan = await analyzeImport(
@@ -1120,11 +1121,10 @@ describe('analyzeImport', () => {
       { kind: 'existing-project', projectId: project.id }
     );
 
-    expect(plan.files.added).toEqual(['/index.html']);
+    expect(plan.files.added.sort()).toEqual(['/.skills/nested/more.md', '/index.html']);
     expect(plan.files.conflicts).toEqual([]);
     const dropped = plan.warnings.filter((issue) => issue.path?.startsWith('/.skills/'));
-    expect(dropped.map((issue) => issue.path).sort())
-      .toEqual(['/.skills/nested/more.md', '/.skills/thing.md']);
+    expect(dropped.map((issue) => issue.path)).toEqual(['/.skills/thing.md']);
     // Named, not silently discarded — the same treatment unrecognized /.server/ content gets.
     expect(dropped.every((issue) => issue.message.includes(issue.path!))).toBe(true);
   });

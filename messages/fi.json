@@ -1118,7 +1118,8 @@
       "skills": "Skilli, jonka tekoäly voi lukea; muuta sitä Skillit-paneelissa",
       "generated": "Rakennetaan lähdetiedostoista esikatselun aikana; muokkaa lähdetiedostoja",
       "entry": "Sivu, jonka esikatselu avaa ensin",
-      "aiPrompt": "Ohjeet, joita tekoäly noudattaa jokaisessa tämän projektin ajossa"
+      "aiPrompt": "Ohjeet, joita tekoäly noudattaa jokaisessa tämän projektin ajossa",
+      "pinnedSkill": "Sisäänrakennettu skilli, jota tämä projekti käyttää, listattuna tiedostossa /.skills.json. Muokataksesi sitä pyydä tekoälyä kopioimaan se projektiin"
     }
   },
   "deployDialog": {
@@ -1503,6 +1504,23 @@
     "reload": "Lataa esikatselu uudelleen",
     "compileFailed": "Projektin kääntäminen ei onnistunut",
     "openExternalLink": "Avataanko ulkoinen linkki?",
+    "backToSite": "Sivusto",
+    "screenLoading": "Avataan {app}…",
+    "screenFailed": "Näkymää ei voitu näyttää",
+    "screenGone": "Sovellus, jolle tämä dokumentti kuuluu, ei ole enää projektissa.",
+    "pictureMissing": "Tiedostoa {path} ei ole",
+    "screenError": "Näkymä ilmoitti virheestä: {error}",
+    "documents": "Dokumentit",
+    "pages": "Sivut",
+    "frameTitle": "{app}: {path}",
+    "dismissScreenError": "Sulje",
+    "selected": "Valittu: {ids}",
+    "saving": "Tallennetaan…",
+    "saved": "Tallennettu",
+    "notSaved": "Ei tallennettu",
+    "historyCleared": "Kumoaminen tyhjennetty: tiedostoa muutettiin muualla",
+    "undo": "Kumoa",
+    "redo": "Tee uudelleen",
     "tips": {
       "back": "Takaisin",
       "forward": "Eteenpäin",
@@ -1511,7 +1529,14 @@
       "page": "Siirry sivulle",
       "phone": "Puhelimen leveys (375 px)",
       "tablet": "Tabletin leveys (768 px)",
-      "desktop": "Työpöydän leveys (enintään 1440 px)"
+      "desktop": "Työpöydän leveys (enintään 1440 px)",
+      "backToSite": "Takaisin sivuston esikatseluun",
+      "document": "Näytä toinen dokumentti",
+      "selected": "Lähtee seuraavan viestisi mukana, joten \"tämä\" viittaa siihen",
+      "undo": "Kumoa: {edit}",
+      "redo": "Tee uudelleen: {edit}",
+      "nothingToUndo": "Ei kumottavaa",
+      "nothingToRedo": "Ei uudelleen tehtävää"
     }
   },
   "canvas": {
@@ -1605,7 +1630,8 @@
       "save": "Tallenna tiedosto ({shortcut})",
       "tabModified": "{path} · tallentamattomia muutoksia",
       "closeFile": "Sulje {name}"
-    }
+    },
+    "pinnedSkill": "Vain luku: sisäänrakennettu skilli, listattu tiedostossa /.skills.json"
   },
   "quickEdit": {
     "you": "Sinä",
@@ -4282,6 +4308,7 @@
     "afterFailure": "Epäonnistumisen jälkeen: {prompt}",
     "afterConnector": "Muutosten jälkeen ({client})",
     "afterConnectorUnnamed": "MCP-liittimen muutosten jälkeen",
+    "beforeScreenEdits": "Ennen muokkauksiasi: {app}",
     "pinned": "kiinnitetty",
     "kindManual": "tallennus",
     "kindAuto": "auto",
